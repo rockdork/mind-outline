@@ -1384,9 +1384,15 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
 }
 
 .om-ol-text:empty::before {
-  content: '空节点';
+  content: '空白';
   color: var(--om-text-muted);
-  opacity: 0.6;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* 大纲行聚焦时文字区域的光标更清楚，但不加额外底色 */
+.om-ol-text {
+  caret-color: var(--om-accent);
 }
 
 .om-ol-text.is-bold { font-weight: 700; }
@@ -1431,22 +1437,6 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
 
 .om-modal-shell {
   width: min(560px, 92vw);
-}
-
-.om-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.om-modal-input {
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-  color: var(--text-normal);
-  font-size: 14px;
 }
 
 /* 文件列表图标与扩展名标签交给 Obsidian 默认渲染，插件不覆盖。 */

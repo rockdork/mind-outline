@@ -62,6 +62,9 @@ import { joinVaultPath, sanitizeFileName } from './modals';
 export const VIEW_TYPE_MIND = 'obsidian-mind-view';
 export const MIND_EXTENSION = 'mind';
 const SAVE_DELAY = 300;
+/** 大纲每层缩进步长（px）与祖先竖线 x（与圆点中心对齐） */
+const OUTLINE_INDENT = 22;
+const OUTLINE_GUIDE_X = 39;
 
 const LAYOUT_OPTIONS: { kind: LayoutKind; label: string }[] = [
   { kind: 'right', label: '向右逻辑图' },
@@ -798,7 +801,12 @@ export class MindFileView extends FileView {
       const t = e.target as HTMLElement;
       if (t.closest('.om-ol-caret')) {
         const row = t.closest('.om-ol-row') as HTMLElement | null;
-        if (row?.dataset.id) this.collapseAction(row.dataset.id);
+        const id = row?.dataset.id;
+        if (id) {
+          this.setSelected(id);
+          this.collapseAction(id);
+          this.focusOutlineNode(id);
+        }
         return;
       }
       if (t.closest('.om-ol-bullet')) {
@@ -809,11 +817,19 @@ export class MindFileView extends FileView {
         e.stopPropagation();
         // 收起态的光晕圆点：点击直接展开（菜单走右键或悬浮箭头）
         if (t.closest('.om-ol-bullet.is-collapsed')) {
+          this.setSelected(id);
           this.collapseAction(id);
+          this.focusOutlineNode(id);
           return;
         }
         this.setSelected(id);
         this.showNodeMenu(e as MouseEvent, id);
+        return;
+      }
+      // 点在行内空白（圆点与文字之间、行尾空白）时，把光标放到该行文字末尾
+      const row = t.closest('.om-ol-row') as HTMLElement | null;
+      if (row?.dataset.id && !t.closest('.om-ol-text')) {
+        this.focusOutlineNode(row.dataset.id);
       }
     });
     this.outlineEl.addEventListener('input', (e) => this.onOutlineInput(e));
@@ -1127,7 +1143,12 @@ export class MindFileView extends FileView {
     this.editingId = null;
     this.mode = this.mode === 'map' ? 'outline' : 'map';
     this.renderCurrent();
-    if (this.mode === 'map') this.mapAreaEl?.focus();
+    if (this.mode === 'map') {
+      this.mapAreaEl?.focus();
+    } else if (this.selectedId) {
+      // 切入大纲后直接把焦点放到当前节点行，Tab/Enter 立刻可用
+      this.focusOutlineNode(this.selectedId);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -1439,7 +1460,10 @@ export class MindFileView extends FileView {
     const area = this.mapAreaEl.getBoundingClientRect();
     if (area.width === 0 || area.height === 0) return;
     this.scale = Math.max(MindFileView.MIN_ZOOM, Math.min(MindFileView.MAX_ZOOM, scale));
-    this.tx = (area.width - this.layout.width * this.scale) / 2;
+    // 与 fitView 一致：左侧留出悬浮胶囊的避让空间后再居中
+    const padLeft = 70;
+    const availW = Math.max(1, area.width - padLeft);
+    this.tx = padLeft + (availW - this.layout.width * this.scale) / 2;
     this.ty = (area.height - this.layout.height * this.scale) / 2;
     this.applyTransformNow();
   }
@@ -1533,13 +1557,13 @@ export class MindFileView extends FileView {
     for (const f of rows) {
       const row = this.outlineEl.createDiv({ cls: 'om-ol-row' });
       row.dataset.id = f.id;
-      row.style.paddingLeft = `${8 + f.depth * 22}px`;
+      row.style.paddingLeft = `${8 + f.depth * OUTLINE_INDENT}px`;
       if (this.selectedIds.has(f.id)) row.addClass('is-selected');
 
-      // 祖先列竖线（每层一条，与祖先圆点中心对齐）
+      // 祖先列竖线（每层一条，与祖先圆点中心精确对齐）
       for (let a = 0; a < f.depth; a += 1) {
         const guide = row.createDiv({ cls: 'om-ol-guide' });
-        guide.style.left = `${37 + a * 22}px`;
+        guide.style.left = `${OUTLINE_GUIDE_X + a * OUTLINE_INDENT}px`;
       }
 
       if (f.hasChildren) {
@@ -1785,6 +1809,7 @@ export class MindFileView extends FileView {
       ) as HTMLElement | null;
       if (!el) return;
       el.focus();
+      el.scrollIntoView({ block: 'nearest' });
       const range = document.createRange();
       if (selectAll) {
         range.selectNodeContents(el);
@@ -1879,9 +1904,10 @@ export class MindFileView extends FileView {
     const right = left + box.width * this.scale;
     const bottom = top + box.height * this.scale;
     const pad = 48;
+    const padLeft = 68; // 左上角悬浮胶囊的避让宽度
     let dx = 0;
     let dy = 0;
-    if (left < pad) dx = pad - left;
+    if (left < padLeft) dx = padLeft - left;
     else if (right > area.width - pad) dx = area.width - pad - right;
     if (top < pad) dy = pad - top;
     else if (bottom > area.height - pad) dy = area.height - pad - bottom;
