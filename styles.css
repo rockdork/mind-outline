@@ -1247,7 +1247,7 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   pointer-events: none;
 }
 
-/* 折叠三角：放在圆点左侧这一列；展开态悬浮/聚焦该行才出现，收起态常显 */
+/* 折叠三角：固定在圆点左侧这一列；无论展开还是收起，都只在鼠标悬浮（或键盘聚焦）该行时出现 */
 .om-ol-row button.om-ol-caret {
   flex: 0 0 18px;
   width: 18px;
@@ -1265,14 +1265,15 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   cursor: pointer;
   opacity: 0;
   visibility: hidden;
+  pointer-events: none;
   transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
 }
 
 .om-ol-row:hover button.om-ol-caret,
-.om-ol-row:focus-within button.om-ol-caret,
-.om-ol-row button.om-ol-caret.is-collapsed {
+.om-ol-row:focus-within button.om-ol-caret {
   opacity: 1;
   visibility: visible;
+  pointer-events: auto;
 }
 
 .om-ol-row button.om-ol-caret:hover {
