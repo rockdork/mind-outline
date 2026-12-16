@@ -8,6 +8,7 @@ import {
   createNodeIconElement,
   nodeIconSvgContent,
 } from './nodeIconData.ts';
+import { icon } from './icons.ts';
 
 export const NODE_FONT_SIZE = 14;
 export const ROOT_FONT_SIZE = 15;
@@ -175,7 +176,8 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   add.dataset.quick = 'child';
   add.setAttribute('aria-label', '添加子节点');
   add.title = '添加子节点';
-  add.textContent = '+';
+  // 用 SVG 图标而不是文字「+」，保证在圆形按钮里水平垂直都严格居中
+  add.appendChild(icon('plus', 'om-quick-ic'));
   node.appendChild(add);
   return node;
 }

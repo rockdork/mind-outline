@@ -21,12 +21,12 @@
   --om-accent-softer: color-mix(in srgb, var(--om-accent) 10%, transparent);
   --om-root-bg: var(--interactive-accent, #5b6cf5);
   --om-root-bg-2: var(--interactive-accent-hover, #4c5ce3);
-  --om-root-grad: linear-gradient(135deg, var(--om-accent) 0%, var(--om-root-bg-2) 100%);
+  --om-root-grad: var(--om-accent);
   --om-root-text: var(--text-on-accent, #ffffff);
   --om-shadow-node: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.05);
   --om-shadow-node-hover: 0 2px 6px rgba(0, 0, 0, 0.08), 0 8px 20px rgba(0, 0, 0, 0.07);
-  --om-shadow-root: 0 4px 14px color-mix(in srgb, var(--om-accent) 26%, transparent);
-  --om-shadow-root-hover: 0 6px 20px color-mix(in srgb, var(--om-accent) 32%, transparent);
+  --om-shadow-root: 0 1px 2px rgba(0, 0, 0, 0.08), 0 3px 10px color-mix(in srgb, var(--om-accent) 16%, transparent);
+  --om-shadow-root-hover: 0 2px 4px rgba(0, 0, 0, 0.1), 0 5px 14px color-mix(in srgb, var(--om-accent) 20%, transparent);
   --om-dock-bg: color-mix(in srgb, var(--background-primary, #ffffff) 88%, transparent);
   --om-dock-border: var(--background-modifier-border, #dfe1e5);
   --om-dock-shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 1px 0 color-mix(in srgb, var(--text-normal) 6%, transparent) inset;
@@ -749,6 +749,13 @@ button.om-dock-swatch.is-active {
   box-shadow: 0 0 0 3px var(--om-accent-soft);
 }
 
+.om-node button.om-quick .om-quick-ic {
+  width: 12px;
+  height: 12px;
+  display: block;
+  pointer-events: none;
+}
+
 .om-node button.om-quick.om-quick-add {
   left: 100%;
   top: 50%;
@@ -1001,8 +1008,8 @@ button.om-dock-swatch.is-active {
 
 .om-node.is-root:hover .om-node-body {
   border-color: transparent;
+  background: color-mix(in srgb, var(--om-accent) 92%, var(--om-text));
   box-shadow: var(--om-shadow-root-hover);
-  filter: brightness(1.03);
 }
 
 .om-node.is-root.is-selected .om-node-body {
