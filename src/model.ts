@@ -624,6 +624,8 @@ export interface LayoutOptions {
 
 export const ORG_LEVEL_GAP = 44;
 export const ORG_SIBLING_GAP = 32;
+/** 同级节点上下间距默认值（向右/向左/左右分布共用）；较紧凑，避免长列表下拉伸过散 */
+export const DEFAULT_VGAP = 10;
 
 function makeExtent(sizeOf: (node: MindNode) => NodeSize, vGap: number): (node: MindNode) => number {
   const cache = new Map<string, number>();
@@ -672,7 +674,7 @@ function layoutRightwardWith(
   opts: LayoutOptions,
 ): LayoutResult {
   const hGap = opts.hGap ?? 44;
-  const vGap = opts.vGap ?? 16;
+  const vGap = opts.vGap ?? DEFAULT_VGAP;
   const padding = opts.padding ?? 32;
   const boxes = new Map<string, LayoutBox>();
   const edges: LayoutEdge[] = [];
@@ -776,7 +778,7 @@ export function layoutMindMap(
   opts: LayoutOptions = {},
 ): LayoutResult {
   const hGap = opts.hGap ?? 44;
-  const vGap = opts.vGap ?? 16;
+  const vGap = opts.vGap ?? DEFAULT_VGAP;
   const padding = opts.padding ?? 32;
   const boxes = new Map<string, LayoutBox>();
   const edges: LayoutEdge[] = [];
