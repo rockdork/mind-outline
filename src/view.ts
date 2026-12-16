@@ -388,13 +388,11 @@ export class MindFileView extends FileView {
     this.undoBtn = mk('undo', '撤销 (Cmd/Ctrl+Z)', () => this.undo());
     this.redoBtn = mk('redo', '重做 (Cmd/Ctrl+Shift+Z)', () => this.redo());
     this.toolbarEl.createDiv({ cls: 'om-sep' });
-    mk('image', '导出 PNG', () => void this.exportImage('png'));
-    mk('download', '导出 SVG', () => void this.exportImage('svg'));
 
     const mkMenu = (
       name: Parameters<typeof icon>[0],
       label: string,
-      items: { title: string; onClick: () => void }[],
+      items: { title: string; onClick: () => void; icon?: string; separatorBefore?: boolean }[],
     ): HTMLButtonElement => {
       const b = this.toolbarEl.createEl('button', {
         cls: 'om-tbtn',
@@ -404,34 +402,51 @@ export class MindFileView extends FileView {
       b.addEventListener('click', (evt) => {
         const menu = new Menu();
         for (const it of items) {
-          menu.addItem((item) =>
-            item
-              .setTitle(it.title)
-              .onClick(() => {
-                it.onClick();
-              }),
-          );
+          if (it.separatorBefore) menu.addSeparator();
+          menu.addItem((item) => {
+            item.setTitle(it.title).onClick(() => {
+              it.onClick();
+            });
+            if (it.icon) item.setIcon(it.icon);
+            return item;
+          });
         }
         menu.showAtMouseEvent(evt);
       });
       return b;
     };
 
-    mkMenu('export', '导出为 Markdown / OPML / FreeMind / Mermaid', [
+    // 所有导出合并为一个入口：图片 + 通用格式
+    mkMenu('download', '导出（PNG / SVG / Markdown / OPML / FreeMind / Mermaid）', [
+      {
+        title: '导出为 PNG 图片',
+        icon: 'image',
+        onClick: () => void this.exportImage('png'),
+      },
+      {
+        title: '导出为 SVG 图片',
+        icon: 'download',
+        onClick: () => void this.exportImage('svg'),
+      },
       {
         title: '导出为 Markdown 大纲（.md）',
+        icon: 'file-text',
+        separatorBefore: true,
         onClick: () => void this.plugin.exportExternal('markdown'),
       },
       {
         title: '导出为 OPML（幕布 / MindNode 等）',
+        icon: 'file-text',
         onClick: () => void this.plugin.exportExternal('opml'),
       },
       {
         title: '导出为 FreeMind（.mm）',
+        icon: 'file-text',
         onClick: () => void this.plugin.exportExternal('freemind'),
       },
       {
         title: '导出为 Mermaid mindmap（.mmd）',
+        icon: 'file-text',
         onClick: () => void this.plugin.exportExternal('mermaid'),
       },
     ]);

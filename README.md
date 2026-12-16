@@ -11,8 +11,8 @@ Mind Outline is an Obsidian plugin that turns each standalone `.mind` file into 
 - **双视图**：同一数据在「导图」和「大纲」间切换，任一侧的增删改都即时反映到另一侧。
 - **自动右向树布局**：根在左、子节点逐层向右展开，父子用贝塞尔曲线连接；折叠时隐藏子树并重排。
 - **完整键盘流**：Tab 加子节点、Enter 加兄弟、Shift+Tab 升级、Cmd/Ctrl+] 降级、方向键在树里移动、空格折叠、F2 改名、Delete 删除、Cmd/Ctrl+Z 撤销。
-- **导出图片**：工具栏一键导出 PNG 或 SVG，跟随当前主题配色；始终按展开态导出整棵树（不因当前折叠丢子树）。
-- **通用格式互操作**：每个 `.mind` 的工具栏都有导出菜单（Markdown 大纲、OPML、FreeMind `.mm`、Mermaid mindmap，另含 PNG/SVG）；导入放在命令面板（Markdown / OPML / FreeMind）。`.mind` 仍是唯一权威源。
+- **统一导出菜单**：工具栏单个「导出」按钮，菜单内分图片（PNG / SVG，跟随主题配色、始终按展开态导出整棵树）与通用格式（Markdown 大纲、OPML、FreeMind `.mm`、Mermaid mindmap）；`.mind` 仍是唯一权威源。
+- **导入**：放在命令面板（Markdown / OPML / FreeMind）。
 - **新建**：左侧栏图标 / 命令「新建思维导图」直接创建 `未命名.mind` 并打开，不弹命名框；重名依次 `未命名 1`、`未命名 2`…，之后在文件列表右键重命名即可。
 - **打开方式**：文件浏览器里直接点 `.mind` 文件；或命令面板「Mind Outline：新建思维导图」/ 左侧栏分支图标。
 
