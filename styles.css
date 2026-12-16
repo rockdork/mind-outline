@@ -1247,18 +1247,18 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   pointer-events: none;
 }
 
-/* 折叠箭头：展开态仅悬浮/聚焦该行出现；收起态常显 */
+/* 折叠三角：放在圆点左侧这一列；展开态悬浮/聚焦该行才出现，收起态常显 */
 .om-ol-row button.om-ol-caret {
-  flex: 0 0 16px;
-  width: 16px;
-  height: 24px;
-  margin: 0;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 4px;
+  border-radius: 50%;
   background: transparent;
   box-shadow: none;
   color: var(--om-text-muted);
@@ -1276,22 +1276,27 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
 }
 
 .om-ol-row button.om-ol-caret:hover {
-  color: var(--om-accent);
-  background: var(--om-row-hover);
+  color: var(--om-text);
+  background: var(--om-bullet-hover);
   box-shadow: none;
 }
 
 .om-ol-caret svg {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   transform: rotate(90deg);
   transition: transform 0.14s ease;
 }
 
+.om-ol-caret.is-collapsed svg {
+  transform: rotate(0deg);
+}
+
 .om-ol-caret-slot {
-  flex: 0 0 16px;
-  width: 16px;
-  height: 24px;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
 }
 
 /* 可点击圆点：点击打开节点更多操作菜单 */

@@ -1542,11 +1542,15 @@ export class MindFileView extends FileView {
         guide.style.left = `${37 + a * 22}px`;
       }
 
-      if (f.hasChildren && !f.collapsed) {
-        // 展开态才需要箭头（悬浮/聚焦行时显示，用来折叠）
+      if (f.hasChildren) {
+        // 折叠三角固定放在圆点左侧这一列：展开态悬浮/聚焦行时出现，收起态常显
         const caret = row.createEl('button', {
-          cls: 'om-ol-caret is-expanded',
-          attr: { type: 'button', 'aria-label': '折叠', title: '折叠' },
+          cls: `om-ol-caret${f.collapsed ? ' is-collapsed' : ' is-expanded'}`,
+          attr: {
+            type: 'button',
+            'aria-label': f.collapsed ? '展开' : '折叠',
+            title: f.collapsed ? '展开' : '折叠',
+          },
         });
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         g.setAttribute('viewBox', '0 0 24 24');
