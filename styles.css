@@ -1,97 +1,54 @@
 /* ===================== Mind 思维导图 ===================== */
 
 .om-root {
-  /* 浅色主题：冷调纸面 + 克制的靛蓝强调 */
-  --om-bg: #f5f6fa;
-  --om-grid-dot: rgba(82, 100, 138, 0.13);
-  --om-surface: #ffffff;
-  --om-surface-2: #f1f3f8;
-  --om-border: #e3e7ef;
-  --om-edge: #9faac0;
-  --om-node-bg: #ffffff;
-  --om-node-border: #dfe4ee;
-  --om-node-border-hover: #c5cee0;
-  --om-l1-bg: #eef0f5;
-  --om-l1-bg-hover: #e7eaf2;
-  --om-text: #1f2637;
-  --om-text-muted: #5d6980;
-  --om-accent: #5b6cf5;
-  --om-accent-hover: #4c5ce3;
-  --om-accent-soft: rgba(91, 108, 245, 0.18);
-  --om-accent-softer: rgba(91, 108, 245, 0.09);
-  --om-root-bg: #5b6cf5;
-  --om-root-bg-2: #7b5cff;
-  --om-root-grad: linear-gradient(135deg, #5b6cf5 0%, #7b5cff 100%);
-  --om-root-text: #ffffff;
-  --om-shadow-node: 0 1px 2px rgba(23, 33, 56, 0.06), 0 4px 12px rgba(23, 33, 56, 0.05);
-  --om-shadow-node-hover: 0 2px 6px rgba(23, 33, 56, 0.08), 0 8px 20px rgba(23, 33, 56, 0.07);
-  --om-shadow-root: 0 6px 18px rgba(91, 108, 245, 0.28), 0 1px 2px rgba(23, 33, 56, 0.12);
-  --om-shadow-root-hover: 0 8px 24px rgba(91, 108, 245, 0.34), 0 2px 4px rgba(23, 33, 56, 0.12);
-  --om-dock-bg: rgba(255, 255, 255, 0.86);
-  --om-dock-border: rgba(214, 221, 235, 0.9);
-  --om-dock-shadow: 0 10px 30px rgba(25, 38, 72, 0.14), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
-  --om-row-hover: rgba(91, 108, 245, 0.07);
-  --om-guide: #e2e6ef;
-  --om-bullet: #2b3240;
-  --om-bullet-hover: rgba(31, 38, 55, 0.08);
+  /* 视觉完全跟随 Obsidian 主题变量：背景、表面、边框、文字、强调色随浅色/深色自动切换 */
+  --om-bg: var(--background-primary, #ffffff);
+  --om-grid-dot: color-mix(in srgb, var(--text-faint, #8a8f98) 26%, transparent);
+  --om-surface: var(--background-primary, #ffffff);
+  --om-surface-2: var(--background-secondary, #f4f5f7);
+  --om-border: var(--background-modifier-border, #e3e5e8);
+  --om-edge: color-mix(in srgb, var(--text-faint, #8a8f98) 78%, var(--background-modifier-border, #c9ccd1));
+  --om-node-bg: var(--background-primary, #ffffff);
+  --om-node-border: var(--background-modifier-border, #dfe1e5);
+  --om-node-border-hover: var(--background-modifier-border-hover, color-mix(in srgb, var(--text-faint, #8a8f98) 55%, transparent));
+  --om-l1-bg: var(--background-secondary, #f1f2f5);
+  --om-l1-bg-hover: var(--background-modifier-hover, color-mix(in srgb, var(--text-normal, #222) 7%, transparent));
+  --om-text: var(--text-normal, #222222);
+  --om-text-muted: var(--text-muted, #666666);
+  --om-accent: var(--interactive-accent, #5b6cf5);
+  --om-accent-hover: var(--interactive-accent-hover, color-mix(in srgb, var(--interactive-accent, #5b6cf5) 85%, #000));
+  --om-accent-soft: color-mix(in srgb, var(--om-accent) 20%, transparent);
+  --om-accent-softer: color-mix(in srgb, var(--om-accent) 10%, transparent);
+  --om-root-bg: var(--interactive-accent, #5b6cf5);
+  --om-root-bg-2: var(--interactive-accent-hover, #4c5ce3);
+  --om-root-grad: linear-gradient(135deg, var(--om-accent) 0%, var(--om-root-bg-2) 100%);
+  --om-root-text: var(--text-on-accent, #ffffff);
+  --om-shadow-node: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.05);
+  --om-shadow-node-hover: 0 2px 6px rgba(0, 0, 0, 0.08), 0 8px 20px rgba(0, 0, 0, 0.07);
+  --om-shadow-root: 0 4px 14px color-mix(in srgb, var(--om-accent) 26%, transparent);
+  --om-shadow-root-hover: 0 6px 20px color-mix(in srgb, var(--om-accent) 32%, transparent);
+  --om-dock-bg: color-mix(in srgb, var(--background-primary, #ffffff) 88%, transparent);
+  --om-dock-border: var(--background-modifier-border, #dfe1e5);
+  --om-dock-shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 1px 0 color-mix(in srgb, var(--text-normal) 6%, transparent) inset;
+  --om-row-hover: var(--background-modifier-hover, color-mix(in srgb, var(--text-normal, #222) 7%, transparent));
+  --om-guide: var(--background-modifier-border, #e2e6ef);
+  --om-bullet: var(--text-muted, #5d6980);
+  --om-bullet-hover: var(--background-modifier-hover, color-mix(in srgb, var(--text-normal, #222) 8%, transparent));
 
-  --om-export-bg: #f5f6fa;
-  --om-export-edge: #9faac0;
-  --om-export-node-bg: #eef0f5;
-  --om-export-node-border: #dfe4ee;
-  --om-export-text: #1f2637;
-  --om-export-root-bg: #5b6cf5;
-  --om-export-root-text: #ffffff;
+  --om-export-bg: var(--background-primary, #ffffff);
+  --om-export-edge: var(--text-faint, #9aa0a6);
+  --om-export-node-bg: var(--background-secondary, #f1f2f5);
+  --om-export-node-border: var(--background-modifier-border, #dfe1e5);
+  --om-export-text: var(--text-normal, #222222);
+  --om-export-root-bg: var(--interactive-accent, #5b6cf5);
+  --om-export-root-text: var(--text-on-accent, #ffffff);
 
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
   color: var(--om-text);
-}
-
-.theme-dark .om-root {
-  /* 深色主题：深石板底 + 提亮描边与节点层次 */
-  --om-bg: #14161d;
-  --om-grid-dot: rgba(148, 163, 196, 0.1);
-  --om-surface: #20232d;
-  --om-surface-2: #181b23;
-  --om-border: #303543;
-  --om-edge: #5c677d;
-  --om-node-bg: #20232d;
-  --om-node-border: #343a49;
-  --om-node-border-hover: #4a5266;
-  --om-l1-bg: #2a2e3a;
-  --om-l1-bg-hover: #323847;
-  --om-text: #e9ecf4;
-  --om-text-muted: #9aa4ba;
-  --om-accent: #7d8bff;
-  --om-accent-hover: #98a3ff;
-  --om-accent-soft: rgba(125, 139, 255, 0.25);
-  --om-accent-softer: rgba(125, 139, 255, 0.12);
-  --om-root-bg: #6270ff;
-  --om-root-bg-2: #8d6cff;
-  --om-root-grad: linear-gradient(135deg, #5f6ef5 0%, #8d6cff 100%);
-  --om-root-text: #ffffff;
-  --om-shadow-node: 0 1px 2px rgba(0, 0, 0, 0.28), 0 6px 16px rgba(0, 0, 0, 0.22);
-  --om-shadow-node-hover: 0 2px 6px rgba(0, 0, 0, 0.34), 0 10px 24px rgba(0, 0, 0, 0.28);
-  --om-shadow-root: 0 8px 22px rgba(72, 86, 255, 0.3), 0 2px 4px rgba(0, 0, 0, 0.28);
-  --om-shadow-root-hover: 0 10px 28px rgba(82, 96, 255, 0.38), 0 2px 6px rgba(0, 0, 0, 0.32);
-  --om-dock-bg: rgba(28, 31, 41, 0.88);
-  --om-dock-border: rgba(64, 71, 92, 0.85);
-  --om-dock-shadow: 0 12px 34px rgba(0, 0, 0, 0.46), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
-  --om-row-hover: rgba(140, 155, 255, 0.09);
-  --om-guide: #2c3342;
-  --om-bullet: #c3cbdc;
-  --om-bullet-hover: rgba(210, 220, 240, 0.12);
-
-  --om-export-bg: #14161d;
-  --om-export-edge: #5c677d;
-  --om-export-node-bg: #2a2e3a;
-  --om-export-node-border: #343a49;
-  --om-export-text: #e9ecf4;
-  --om-export-root-bg: #6270ff;
-  --om-export-root-text: #ffffff;
+  background: var(--om-bg);
 }
 
 /* ---------------- 主体外壳 + 竖向工具栏 ---------------- */
