@@ -1639,6 +1639,21 @@ export class MindFileView extends FileView {
       }
       return;
     }
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !mod) {
+      // 光标在首行按 ↑ / 末行按 ↓ 时跨行移动焦点（与导图方向键导航一致）
+      const down = e.key === 'ArrowDown';
+      if (this.outlineCaretAtEdge(el, down ? 'last' : 'first')) {
+        const flat = flattenVisible(this.doc);
+        const idx = flat.findIndex((f) => f.id === id);
+        const target = flat[idx + (down ? 1 : -1)];
+        if (target) {
+          e.preventDefault();
+          this.focusOutlineNode(target.id, false, down);
+          return;
+        }
+      }
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       this.outlineCommitRow(id);
@@ -1647,23 +1662,24 @@ export class MindFileView extends FileView {
         this.commit(res.doc);
         this.mergeUndoId = res.nodeId;
         this.focusOutlineNode(res.nodeId);
+      } else if (id === this.doc.root.id) {
+        // 根节点没有同级：Enter 退化为加子节点
+        const child = addChild(this.doc, id, '');
+        if (child.nodeId) {
+          this.commit(child.doc);
+          this.mergeUndoId = child.nodeId;
+          this.focusOutlineNode(child.nodeId);
+        }
       }
     } else if (e.key === 'Tab') {
+      // 大纲视图遵循标准大纲器：Tab = 缩进为上一个兄弟的子节点，Shift+Tab = 取消缩进
+      // （不再用 Tab 新建子节点，避免误触改坏结构）
       e.preventDefault();
       this.outlineCommitRow(id);
-      if (e.shiftKey) {
-        const next = outdentNode(this.doc, id);
-        if (next !== this.doc) {
-          this.commit(next);
-          this.focusOutlineNode(id);
-        }
-      } else {
-        const res = addChild(this.doc, id, '');
-        if (res.nodeId) {
-          this.commit(res.doc);
-          this.mergeUndoId = res.nodeId;
-          this.focusOutlineNode(res.nodeId);
-        }
+      const next = e.shiftKey ? outdentNode(this.doc, id) : indentNode(this.doc, id);
+      if (next !== this.doc) {
+        this.commit(next);
+        this.focusOutlineNode(id);
       }
     } else if (mod && (e.key === ']' || e.key === '}')) {
       e.preventDefault();
@@ -1685,12 +1701,43 @@ export class MindFileView extends FileView {
       e.preventDefault();
       if (this.doc.root.id === id) return;
       const parent = findParent(this.doc.root, id);
+      let prevSiblingId: string | null = null;
+      if (parent) {
+        const idx = parent.children.findIndex((c) => c.id === id);
+        if (idx > 0) prevSiblingId = parent.children[idx - 1].id;
+      }
       const res = removeNode(this.doc, id);
       if (res.removed) {
         this.commit(res.doc);
-        if (parent) this.focusOutlineNode(parent.children[0]?.id ?? parent.id);
+        this.focusOutlineNode(prevSiblingId ?? parent?.id ?? this.doc.root.id);
       }
     }
+  }
+
+  /** 光标是否在该行文字的首行（first）或末行（last） */
+  private outlineCaretAtEdge(el: HTMLElement, edge: 'first' | 'last'): boolean {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return false;
+    const range = sel.getRangeAt(0);
+    if (!range.collapsed || !el.contains(range.startContainer)) return false;
+    const contentRange = document.createRange();
+    contentRange.selectNodeContents(el);
+    const lineRects = Array.from(contentRange.getClientRects()).filter((r) => r.height > 0);
+    let firstTop: number;
+    let lastBottom: number;
+    if (lineRects.length === 0) {
+      const box = el.getBoundingClientRect();
+      firstTop = box.top;
+      lastBottom = box.bottom;
+    } else {
+      firstTop = Math.min(...lineRects.map((r) => r.top));
+      lastBottom = Math.max(...lineRects.map((r) => r.bottom));
+    }
+    const caret = range.getBoundingClientRect();
+    if (caret.width === 0 && caret.height === 0 && caret.top === 0) return true;
+    const caretMid = caret.top + caret.height / 2;
+    if (edge === 'first') return caretMid <= firstTop + 6;
+    return caretMid >= lastBottom - 6;
   }
 
   private outlineCommitRow(id: string): void {
@@ -1703,7 +1750,7 @@ export class MindFileView extends FileView {
     if (next !== this.doc) this.commit(next, { render: false });
   }
 
-  private focusOutlineNode(id: string, selectAll = false): void {
+  private focusOutlineNode(id: string, selectAll = false, toStart = false): void {
     window.setTimeout(() => {
       const el = this.outlineEl.querySelector(
         `.om-ol-text[data-id="${id}"]`,
@@ -1715,7 +1762,7 @@ export class MindFileView extends FileView {
         range.selectNodeContents(el);
       } else {
         range.selectNodeContents(el);
-        range.collapse(false);
+        range.collapse(toStart);
       }
       const sel = window.getSelection();
       sel?.removeAllRanges();
@@ -2594,6 +2641,11 @@ export class MindFileView extends FileView {
   private addSiblingAction(before = false): void {
     const id = this.selectedId;
     if (!id) return;
+    // 根节点没有同级：Enter 落到根节点上时退化为加子节点，而不是什么都不发生
+    if (id === this.doc.root.id) {
+      this.addChildAction();
+      return;
+    }
     const res = before ? addSiblingBefore(this.doc, id, '') : addSibling(this.doc, id, '');
     if (!res.nodeId) return;
     this.commit(res.doc);
