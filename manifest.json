@@ -1,7 +1,7 @@
 {
   "id": "mind-outline",
   "name": "Mind Outline",
-  "version": "0.2.29",
+  "version": "0.2.30",
   "minAppVersion": "1.5.0",
   "description": "Create and edit standalone mind map files with automatic rightward layout, a synced outline view, keyboard-first editing, and Markdown, OPML, FreeMind, Mermaid, PNG, and SVG export.",
   "author": "rockdork",

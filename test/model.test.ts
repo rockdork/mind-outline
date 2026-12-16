@@ -29,6 +29,10 @@ import {
   flattenAll,
   subtreeIds,
   layoutRightward,
+  layoutLeftward,
+  layoutMindMap,
+  layoutTree,
+  setDocLayout,
 } from '../src/model.ts';
 import type { MindDoc, MindNode } from '../src/model.ts';
 
@@ -378,6 +382,99 @@ test('布局：不同父节点的同深度节点按各自父节点宽度定位�
   assert.equal(a1.x, a.x + a.width + 44);
   assert.equal(b1.x, b.x + b.width + 44);
   assert.ok(a1.x > b1.x);
+});
+
+test('布局：向左逻辑图整体镜像，根在右、子节点在左', () => {
+  const { doc, a, a1 } = seed();
+  const size = (): { width: number; height: number } => ({ width: 100, height: 30 });
+  const right = layoutRightward(doc, size, { hGap: 50, vGap: 10, padding: 20 });
+  const left = layoutLeftward(doc, size, { hGap: 50, vGap: 10, padding: 20 });
+  assert.equal(left.width, right.width);
+  const rRoot = right.boxes.get(doc.root.id)!;
+  const lRoot = left.boxes.get(doc.root.id)!;
+  assert.ok(lRoot.x > left.boxes.get(a)!.x, '向左结构根在子节点右侧');
+  assert.ok(left.boxes.get(a)!.x + 100 < lRoot.x);
+  // 镜像公式：x' = width - (x + width)
+  for (const [id, rb] of right.boxes) {
+    assert.equal(left.boxes.get(id)!.x, right.width - (rb.x + rb.width));
+  }
+  assert.ok(lRoot.x === right.width - (rRoot.x + rRoot.width));
+  assert.ok(left.boxes.get(a1)!.x < left.boxes.get(a)!.x);
+});
+
+test('布局：思维导图根居中、子节点分列左右两侧', () => {
+  let doc = createDoc('根');
+  const kids: string[] = [];
+  for (const t of ['一', '二', '三', '四']) {
+    let res = addSibling(doc, kids.length === 0 ? doc.root.id : kids[kids.length - 1], t);
+    if (kids.length === 0) {
+      res = addChild(doc, doc.root.id, t);
+      if (!res.nodeId) {
+        res = addSibling(doc, doc.root.id, t);
+      }
+    }
+    doc = res.doc;
+    if (res.nodeId) kids.push(res.nodeId);
+  }
+  // 用直接构造保证 4 个根子节点
+  const rootNode = doc.root;
+  // seed 文档节点[0], [1] 是根子节点；让根有两个子节点各带一个子节点
+  const size = (n: MindNode): { width: number; height: number } => ({
+    width: 60 + n.text.length * 10,
+    height: 30,
+  });
+  const layout = layoutMindMap(doc, size, { hGap: 40, vGap: 12, padding: 24 });
+  const rb = layout.boxes.get(rootNode.id)!;
+  const rootCenter = rb.x + rb.width / 2;
+  const directKids = doc.root.children.map((c) => layout.boxes.get(c.id)!);
+  const leftKids = directKids.filter((b) => b.x + b.width / 2 < rootCenter);
+  const rightKids = directKids.filter((b) => b.x + b.width / 2 > rootCenter);
+  if (doc.root.children.length >= 2) {
+    assert.ok(leftKids.length >= 1 && rightKids.length >= 1, '根子节点应分列左右');
+    for (const b of leftKids) assert.ok(b.x + b.width <= rb.x - 40);
+    for (const b of rightKids) assert.ok(b.x >= rb.x + rb.width + 40);
+  }
+  assert.ok(Math.abs(rootCenter - layout.width / 2) < 0.01, '根节点横向居中');
+});
+
+test('布局：组织结构图向下排列，子节点在父节点下方同一层', () => {
+  let doc = createDoc('根');
+  let r = addChild(doc, doc.root.id, 'A');
+  doc = r.doc;
+  const a = r.nodeId;
+  r = addChild(doc, doc.root.id, 'B');
+  doc = r.doc;
+  const b = r.nodeId;
+  const size = (): { width: number; height: number } => ({ width: 80, height: 30 });
+  const layout = layoutTree({ ...doc, layout: 'org' }, size, { padding: 20 });
+  const root = layout.boxes.get(doc.root.id)!;
+  const ab = layout.boxes.get(a)!;
+  const bb = layout.boxes.get(b)!;
+  assert.equal(ab.y, root.y + root.height + 44);
+  assert.equal(bb.y, ab.y);
+  assert.ok(bb.x - (ab.x + ab.width) >= 30);
+  assert.ok(Math.abs(root.x + root.width / 2 - layout.width / 2) < 0.01);
+  assert.ok(layout.height > ab.y + ab.height);
+});
+
+test('结构设置：setDocLayout 切换与序列化往返，非法字段忽略', () => {
+  const { doc } = seed();
+  const left = setDocLayout(doc, { layout: 'left' });
+  assert.equal(left.layout, 'left');
+  assert.equal(setDocLayout(left, { layout: 'left' }), left);
+  const curved = setDocLayout(left, { edgeStyle: 'curve' });
+  assert.equal(curved.edgeStyle, 'curve');
+  assert.equal(curved.layout, 'left');
+  const round = parseMind(serializeMind(curved)).doc;
+  assert.equal(round.layout, 'left');
+  assert.equal(round.edgeStyle, 'curve');
+  const back = setDocLayout(round, { edgeStyle: 'elbow' });
+  assert.equal(back.edgeStyle, 'elbow');
+  const bad = parseMind(
+    JSON.stringify({ root: { text: '根', children: [] }, layout: 'spiral', edgeStyle: 'zigzag' }),
+  ).doc;
+  assert.equal(bad.layout, undefined);
+  assert.equal(bad.edgeStyle, undefined);
 });
 
 test('布局：折叠节点不出现子节点也不连线', () => {

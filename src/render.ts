@@ -1,7 +1,7 @@
 // 导图渲染工具：只做 DOM / SVG 产出，不含业务状态。
 // 模型布局在 model.ts，这里负责把布局画出来，以及导出 SVG / PNG。
 
-import type { LayoutResult, MindDoc, MindNode } from './model.ts';
+import type { EdgeStyle, LayoutResult, MindDoc, MindNode } from './model.ts';
 import {
   NODE_ICON_GAP,
   NODE_ICON_SIZE,
@@ -198,7 +198,7 @@ export function trunkXFor(from: Rect, childX: number): number {
   return Math.min(Math.max(childX - TRUNK_GUTTER, x1 + 8), childX - 8);
 }
 
-/** 父 → 单个子节点：一条圆角折线，竖段落在干线位置上 */
+/** 父 → 单个子节点：一条圆角折线，竖段落在干线位置上（向右坐标系） */
 function elbowPath(from: Rect, child: Rect): string {
   const x1 = from.x + from.width;
   const y1 = from.y + from.height / 2;
@@ -221,16 +221,23 @@ function elbowPath(from: Rect, child: Rect): string {
   ].join(' ');
 }
 
-/**
- * 一个父节点到其全部子节点的连线：共用一根竖直干线，子节点从干线分支出去。
- * 主体是直角折线，只在拐角处做小圆角（飞书导图那种）。
- *
- * 关键：干线两端要裁到首/末分支圆角的切点。
- * 若干线按首末子节点中心画满、分支又做圆角，端头会多出一截线头，
- * 和圆弧重叠描边，看起来就是「竖线重叠、发毛」。
- */
-export function buildEdgePaths(from: Rect, children: Rect[]): string[] {
+function smoothPath(from: Rect, child: Rect): string {
+  const x1 = from.x + from.width;
+  const y1 = from.y + from.height / 2;
+  const x2 = child.x;
+  const y2 = child.y + child.height / 2;
+  if (Math.abs(y2 - y1) < 0.5) return `M ${x1} ${y1} H ${x2}`;
+  const dx = Math.max(0, x2 - x1);
+  const bend = Math.max(14, dx * 0.55);
+  return `M ${x1} ${y1} C ${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
+}
+
+/** 向右坐标系下的全部子节点连线（已排序、共用干线只在 elbow 模式） */
+function rightwardPaths(from: Rect, children: Rect[], style: EdgeStyle): string[] {
   if (children.length === 0) return [];
+  if (style === 'curve') {
+    return children.map((c) => smoothPath(from, c));
+  }
   if (children.length === 1) return [elbowPath(from, children[0])];
 
   const x1 = from.x + from.width;
@@ -257,13 +264,11 @@ export function buildEdgePaths(from: Rect, children: Rect[]): string[] {
       continue;
     }
     const r = radial(it.cy);
-    // 干线在 (trunkX, cy - towards*r) 处拐向子节点
     paths.push(
       `M ${trunkX} ${it.cy - towards * r} Q ${trunkX} ${it.cy} ${trunkX + r} ${it.cy} H ${it.x}`,
     );
   }
 
-  // 干线：裁到首末分支圆角的切点，且必须覆盖父节点的接线高度
   const rTop = radial(top);
   const rBottom = radial(bottom);
   const trunkTop = Math.min(top + rTop, y1);
@@ -271,11 +276,156 @@ export function buildEdgePaths(from: Rect, children: Rect[]): string[] {
   if (trunkBottom - trunkTop > 0.5) {
     paths.push(`M ${trunkX} ${trunkTop} V ${trunkBottom}`);
   }
-
-  // 父节点 → 干线：水平直线。父节点垂直居中于首末子节点之间，
-  // 干线必覆盖 y1，不需要根据子节点平均值再向上/下拐弯（否则根节点会出现钩状弧线）
   paths.push(`M ${x1} ${y1} H ${trunkX}`);
   return paths;
+}
+
+function fmtCoord(n: number): string {
+  const r = Math.round(n * 100) / 100;
+  return String(Object.is(r, -0) ? 0 : r);
+}
+
+/** 把绝对坐标路径按映射函数转换（H/V 会转成 L；用于水平镜像与转置成自上而下） */
+function mapPathCoords(path: string, map: (x: number, y: number) => [number, number]): string {
+  const tokens = path.trim().split(/\s+/);
+  const out: string[] = [];
+  let cmd = '';
+  let cx = 0;
+  let cy = 0;
+  let i = 0;
+  const pushPt = (tag: string, x: number, y: number): void => {
+    const [nx, ny] = map(x, y);
+    out.push(tag, fmtCoord(nx), fmtCoord(ny));
+  };
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (/^[A-Z]$/.test(tok)) {
+      cmd = tok;
+      i += 1;
+      continue;
+    }
+    if (cmd === 'M' || cmd === 'L') {
+      const x = Number(tokens[i++]);
+      const y = Number(tokens[i++]);
+      cx = x;
+      cy = y;
+      pushPt(cmd, x, y);
+    } else if (cmd === 'H') {
+      const x = Number(tokens[i++]);
+      cx = x;
+      pushPt('L', x, cy);
+    } else if (cmd === 'V') {
+      const y = Number(tokens[i++]);
+      cy = y;
+      pushPt('L', cx, y);
+    } else if (cmd === 'Q') {
+      const x1 = Number(tokens[i++]);
+      const y1 = Number(tokens[i++]);
+      const x2 = Number(tokens[i++]);
+      const y2 = Number(tokens[i++]);
+      pushPt('Q', x1, y1);
+      pushPt('', x2, y2);
+      out.splice(out.length - 3, 1); // 去掉 pushPt('') 插入的空标记
+      cx = x2;
+      cy = y2;
+    } else if (cmd === 'C') {
+      const x1 = Number(tokens[i++]);
+      const y1 = Number(tokens[i++]);
+      const x2 = Number(tokens[i++]);
+      const y2 = Number(tokens[i++]);
+      const x3 = Number(tokens[i++]);
+      const y3 = Number(tokens[i++]);
+      out.push('C');
+      const pts = [map(x1, y1), map(x2, y2), map(x3, y3)];
+      for (const p of pts) out.push(fmtCoord(p[0]), fmtCoord(p[1]));
+      cx = x3;
+      cy = y3;
+    } else {
+      i += 1;
+    }
+  }
+  return out.join(' ');
+}
+
+function mirrorRect(r: Rect): Rect {
+  return { x: -(r.x + r.width), y: r.y, width: r.width, height: r.height };
+}
+
+function transposeRect(r: Rect): Rect {
+  return { x: r.y, y: r.x, width: r.height, height: r.width };
+}
+
+/**
+ * 父节点到子节点的连线：支持向右 / 向左 / 左右混合 / 向下四种拓扑。
+ * 折线 = 共用干线 + 小圆角；曲线 = 每条分支独立三次贝塞尔（飞书分支线两种风格）。
+ */
+export function buildEdgePaths(
+  from: Rect,
+  children: Rect[],
+  style: EdgeStyle = 'elbow',
+): string[] {
+  if (children.length === 0) return [];
+  const isRight = (c: Rect): boolean => c.x >= from.x + from.width - 0.5;
+  const isLeft = (c: Rect): boolean => c.x + c.width <= from.x + 0.5;
+  const isDown = (c: Rect): boolean => c.y >= from.y + from.height - 0.5;
+
+  const allRight = children.every(isRight);
+  const allLeft = children.every(isLeft);
+  const allHorizontal = children.every((c) => isRight(c) || isLeft(c));
+
+  if (allRight) return rightwardPaths(from, children, style);
+  if (allLeft) {
+    const tFrom = mirrorRect(from);
+    const tKids = children.map(mirrorRect);
+    return rightwardPaths(tFrom, tKids, style).map((p) =>
+      mapPathCoords(p, (x, y) => [-x, y]),
+    );
+  }
+  if (allHorizontal) {
+    // 思维导图根节点：左右两侧各自成组
+    const rightKids = children.filter(isRight);
+    const leftKids = children.filter(isLeft);
+    const out: string[] = [];
+    if (rightKids.length > 0) out.push(...rightwardPaths(from, rightKids, style));
+    if (leftKids.length > 0) {
+      const tFrom = mirrorRect(from);
+      const tKids = leftKids.map(mirrorRect);
+      for (const p of rightwardPaths(tFrom, tKids, style)) {
+        out.push(mapPathCoords(p, (x, y) => [-x, y]));
+      }
+    }
+    return out;
+  }
+  if (children.every(isDown)) {
+    // 组织结构图：转置成向右坐标系计算，再转置回自上而下
+    const tFrom = transposeRect(from);
+    const tKids = children.map(transposeRect);
+    return rightwardPaths(tFrom, tKids, style).map((p) =>
+      mapPathCoords(p, (x, y) => [y, x]),
+    );
+  }
+
+  // 兜底：按各子节点相对位置分组
+  const rightKids = children.filter(isRight);
+  const leftKids = children.filter(isLeft);
+  const downKids = children.filter((c) => !isRight(c) && !isLeft(c) && isDown(c));
+  const out: string[] = [];
+  if (rightKids.length > 0) out.push(...rightwardPaths(from, rightKids, style));
+  if (leftKids.length > 0) {
+    const tFrom = mirrorRect(from);
+    const tKids = leftKids.map(mirrorRect);
+    for (const p of rightwardPaths(tFrom, tKids, style)) {
+      out.push(mapPathCoords(p, (x, y) => [-x, y]));
+    }
+  }
+  if (downKids.length > 0) {
+    const tFrom = transposeRect(from);
+    const tKids = downKids.map(transposeRect);
+    for (const p of rightwardPaths(tFrom, tKids, style)) {
+      out.push(mapPathCoords(p, (x, y) => [y, x]));
+    }
+  }
+  return out;
 }
 
 /** 兼容旧调用：单条父子线 */
@@ -338,7 +488,7 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
   for (const [fromId, kids] of childrenOf) {
     const from = layout.boxes.get(fromId);
     if (!from) continue;
-    const d = buildEdgePaths(from, kids).join(' ');
+    const d = buildEdgePaths(from, kids, doc.edgeStyle ?? 'elbow').join(' ');
     parts.push(`<path d="${d}" stroke="${theme.edge}" stroke-width="1.5"/>`);
   }
   parts.push('</g>');

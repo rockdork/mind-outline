@@ -57,6 +57,27 @@ test('连线：只有一个子节点时 edgePath 与 buildEdgePaths 一致', () 
   assert.equal(edgePath(from, to), buildEdgePaths(from, [to])[0]);
 });
 
+test('连线：曲线风格用三次贝塞尔，左右镜像与向下转置均输出合法路径', () => {
+  const parent = rect(0, 100);
+  const rightKids = [rect(200, 0), rect(200, 200)];
+  const curved = buildEdgePaths(parent, rightKids, 'curve');
+  assert.equal(curved.length, 2);
+  assert.ok(curved.every((p) => p.includes('C')));
+  assert.ok(curved.every((p) => /^M [\d.-]+ [\d.-]+ C /.test(p)));
+  // 向右的折线仍保留干线
+  assert.equal(buildEdgePaths(parent, rightKids, 'elbow').length, 4);
+  // 向左：父在右、子在左
+  const lParent = rect(300, 100);
+  const leftPaths = buildEdgePaths(lParent, [rect(100, 100)], 'elbow');
+  assert.ok(leftPaths[0].startsWith('M 300 '), '从父节点左边缘出发');
+  assert.ok(leftPaths[0].includes('200'), '到达子节点右边缘 x=200');
+  // 向下：结构图父下子，单子成竖线
+  const oParent = rect(0, 0);
+  const down = buildEdgePaths(oParent, [rect(0, 74)], 'elbow');
+  assert.equal(down.length, 1);
+  assert.equal(down[0], 'M 50 30 L 50 74');
+});
+
 test('连线：无子节点返回空数组', () => {
   assert.deepEqual(buildEdgePaths(rect(0, 0), []), []);
 });

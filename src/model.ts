@@ -31,10 +31,21 @@ export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
 const HIGHLIGHT_SET = new Set<string>(HIGHLIGHT_COLORS);
 export type TextStyleKey = 'bold' | 'italic' | 'underline';
 
+export const LAYOUT_KINDS = ['right', 'left', 'mindmap', 'org'] as const;
+export type LayoutKind = (typeof LAYOUT_KINDS)[number];
+export const EDGE_STYLES = ['elbow', 'curve'] as const;
+export type EdgeStyle = (typeof EDGE_STYLES)[number];
+const LAYOUT_SET = new Set<string>(LAYOUT_KINDS);
+const EDGE_STYLE_SET = new Set<string>(EDGE_STYLES);
+
 export interface MindDoc {
   format: typeof MIND_FORMAT;
   version: typeof MIND_VERSION;
   root: MindNode;
+  /** 导图结构（可选，默认 right 向右逻辑图） */
+  layout?: LayoutKind;
+  /** 分支线风格（可选，默认 elbow 折线） */
+  edgeStyle?: EdgeStyle;
 }
 
 export class MindParseError extends Error {}
@@ -101,11 +112,45 @@ export function parseMind(text: string): ParseResult {
   const obj = raw as Record<string, unknown>;
   if (!obj.root || typeof obj.root !== 'object') throw new MindParseError('缺少 root 节点');
   const root = sanitizeNode(obj.root, new Set());
-  return { doc: { format: MIND_FORMAT, version: MIND_VERSION, root }, blank: false };
+  const doc: MindDoc = { format: MIND_FORMAT, version: MIND_VERSION, root };
+  if (typeof obj.layout === 'string' && LAYOUT_SET.has(obj.layout)) {
+    doc.layout = obj.layout as LayoutKind;
+  }
+  if (typeof obj.edgeStyle === 'string' && EDGE_STYLE_SET.has(obj.edgeStyle)) {
+    doc.edgeStyle = obj.edgeStyle as EdgeStyle;
+  }
+  return { doc, blank: false };
 }
 
 export function serializeMind(doc: MindDoc): string {
-  return JSON.stringify({ format: MIND_FORMAT, version: MIND_VERSION, root: doc.root }, null, 2);
+  const out: Record<string, unknown> = {
+    format: MIND_FORMAT,
+    version: MIND_VERSION,
+    root: doc.root,
+  };
+  if (doc.layout) out.layout = doc.layout;
+  if (doc.edgeStyle) out.edgeStyle = doc.edgeStyle;
+  return JSON.stringify(out, null, 2);
+}
+
+/** 设置导图结构与分支线风格（不传的字段保持原值；视觉设置也会落盘） */
+export function setDocLayout(
+  doc: MindDoc,
+  patch: { layout?: LayoutKind; edgeStyle?: EdgeStyle },
+): MindDoc {
+  const nextLayout =
+    patch.layout && LAYOUT_SET.has(patch.layout) ? patch.layout : doc.layout;
+  const nextEdge =
+    patch.edgeStyle && EDGE_STYLE_SET.has(patch.edgeStyle)
+      ? patch.edgeStyle
+      : doc.edgeStyle;
+  if (nextLayout === doc.layout && nextEdge === doc.edgeStyle) return doc;
+  const next = cloneDoc(doc);
+  if (nextLayout) next.layout = nextLayout;
+  else delete next.layout;
+  if (nextEdge) next.edgeStyle = nextEdge;
+  else delete next.edgeStyle;
+  return next;
 }
 
 // ---------------------------------------------------------------------------
@@ -577,26 +622,17 @@ export interface LayoutOptions {
   padding?: number;
 }
 
-export function layoutRightward(
-  doc: MindDoc,
-  sizeOf: (node: MindNode) => NodeSize,
-  opts: LayoutOptions = {},
-): LayoutResult {
-  const hGap = opts.hGap ?? 44;
-  const vGap = opts.vGap ?? 16;
-  const padding = opts.padding ?? 32;
+export const ORG_LEVEL_GAP = 44;
+export const ORG_SIBLING_GAP = 32;
 
-  const boxes = new Map<string, LayoutBox>();
-  const edges: LayoutEdge[] = [];
-
-  // 子树竖直高度：leaf = 自身高；否则 = 子节点总高（含间距），最小不小于自身高
-  const extentCache = new Map<string, number>();
+function makeExtent(sizeOf: (node: MindNode) => NodeSize, vGap: number): (node: MindNode) => number {
+  const cache = new Map<string, number>();
   const extentOf = (node: MindNode): number => {
-    const cached = extentCache.get(node.id);
+    const cached = cache.get(node.id);
     if (cached !== undefined) return cached;
     const own = sizeOf(node).height;
     if (node.collapsed === true || node.children.length === 0) {
-      extentCache.set(node.id, own);
+      cache.set(node.id, own);
       return own;
     }
     let sum = 0;
@@ -605,9 +641,42 @@ export function layoutRightward(
       if (i < node.children.length - 1) sum += vGap;
     });
     const result = Math.max(own, sum);
-    extentCache.set(node.id, result);
+    cache.set(node.id, result);
     return result;
   };
+  return extentOf;
+}
+
+function makeTreeWidth(sizeOf: (node: MindNode) => NodeSize, hGap: number): (node: MindNode) => number {
+  const cache = new Map<string, number>();
+  const widthOf = (node: MindNode): number => {
+    const cached = cache.get(node.id);
+    if (cached !== undefined) return cached;
+    const own = sizeOf(node).width;
+    if (node.collapsed === true || node.children.length === 0) {
+      cache.set(node.id, own);
+      return own;
+    }
+    let maxChild = 0;
+    for (const c of node.children) maxChild = Math.max(maxChild, widthOf(c));
+    const result = own + hGap + maxChild;
+    cache.set(node.id, result);
+    return result;
+  };
+  return widthOf;
+}
+
+function layoutRightwardWith(
+  doc: MindDoc,
+  sizeOf: (node: MindNode) => NodeSize,
+  opts: LayoutOptions,
+): LayoutResult {
+  const hGap = opts.hGap ?? 44;
+  const vGap = opts.vGap ?? 16;
+  const padding = opts.padding ?? 32;
+  const boxes = new Map<string, LayoutBox>();
+  const edges: LayoutEdge[] = [];
+  const extentOf = makeExtent(sizeOf, vGap);
 
   // 每一组兄弟节点紧跟在各自父节点右侧（同一父节点的兄弟同列，
   // 不同父节点的同深度节点不强行对齐同一列，避免宽节点撑开整层空白）
@@ -674,6 +743,277 @@ export function layoutRightward(
   });
   width += padding;
   height += padding;
-
   return { boxes, edges, width, height };
+}
+
+/** 向右逻辑图（默认）：父在左，子节点在右 */
+export function layoutRightward(
+  doc: MindDoc,
+  sizeOf: (node: MindNode) => NodeSize,
+  opts: LayoutOptions = {},
+): LayoutResult {
+  return layoutRightwardWith(doc, sizeOf, opts);
+}
+
+/** 向左逻辑图：向右布局整体水平镜像 */
+export function layoutLeftward(
+  doc: MindDoc,
+  sizeOf: (node: MindNode) => NodeSize,
+  opts: LayoutOptions = {},
+): LayoutResult {
+  const base = layoutRightwardWith(doc, sizeOf, opts);
+  const boxes = new Map<string, LayoutBox>();
+  for (const [id, b] of base.boxes) {
+    boxes.set(id, { ...b, x: base.width - (b.x + b.width) });
+  }
+  return { boxes, edges: base.edges, width: base.width, height: base.height };
+}
+
+/** 思维导图（左右分布）：根居中，前一半子节点在右、后一半在左，各自向外展开 */
+export function layoutMindMap(
+  doc: MindDoc,
+  sizeOf: (node: MindNode) => NodeSize,
+  opts: LayoutOptions = {},
+): LayoutResult {
+  const hGap = opts.hGap ?? 44;
+  const vGap = opts.vGap ?? 16;
+  const padding = opts.padding ?? 32;
+  const boxes = new Map<string, LayoutBox>();
+  const edges: LayoutEdge[] = [];
+  const extentOf = makeExtent(sizeOf, vGap);
+  const treeWidth = makeTreeWidth(sizeOf, hGap);
+
+  const placeSide = (
+    node: MindNode,
+    dir: 'left' | 'right',
+    anchor: number,
+    top: number,
+    depth: number,
+  ): void => {
+    const s = sizeOf(node);
+    const ext = extentOf(node);
+    const x = dir === 'right' ? anchor : anchor - s.width;
+    const children = node.collapsed === true ? [] : node.children;
+    if (children.length === 0) {
+      boxes.set(node.id, {
+        id: node.id,
+        x,
+        y: top + (ext - s.height) / 2,
+        width: s.width,
+        height: s.height,
+        depth,
+        parentId: null,
+      });
+      return;
+    }
+    let childrenSum = 0;
+    children.forEach((c, i) => {
+      childrenSum += extentOf(c);
+      if (i < children.length - 1) childrenSum += vGap;
+    });
+    const childAnchor = dir === 'right' ? x + s.width + hGap : x - hGap;
+    let cursor = top + (ext - childrenSum) / 2;
+    let firstCy = 0;
+    let lastCy = 0;
+    children.forEach((c, i) => {
+      placeSide(c, dir, childAnchor, cursor, depth + 1);
+      const cb = boxes.get(c.id);
+      if (cb) {
+        const cy = cb.y + cb.height / 2;
+        if (i === 0) firstCy = cy;
+        lastCy = cy;
+        cb.parentId = node.id;
+        edges.push({ fromId: node.id, toId: c.id });
+      }
+      cursor += extentOf(c) + vGap;
+    });
+    const centerY = (firstCy + lastCy) / 2;
+    boxes.set(node.id, {
+      id: node.id,
+      x,
+      y: centerY - s.height / 2,
+      width: s.width,
+      height: s.height,
+      depth,
+      parentId: null,
+    });
+  };
+
+  const groupHeight = (nodes: MindNode[]): number => {
+    if (nodes.length === 0) return 0;
+    let h = 0;
+    nodes.forEach((n, i) => {
+      h += extentOf(n);
+      if (i < nodes.length - 1) h += vGap;
+    });
+    return h;
+  };
+
+  const rootSize = sizeOf(doc.root);
+  const kids = doc.root.collapsed === true ? [] : doc.root.children;
+  const split = Math.ceil(kids.length / 2);
+  const rightKids = kids.slice(0, split);
+  const leftKids = kids.slice(split);
+  const rightW = rightKids.reduce((m, n) => Math.max(m, treeWidth(n)), 0);
+  const leftW = leftKids.reduce((m, n) => Math.max(m, treeWidth(n)), 0);
+  const rightH = groupHeight(rightKids);
+  const leftH = groupHeight(leftKids);
+  const contentH = Math.max(rootSize.height, rightH, leftH);
+  const rootLeft =
+    padding + leftW + (leftKids.length > 0 ? hGap : 0);
+  const rootRight = rootLeft + rootSize.width;
+  const contentW =
+    leftW +
+    (leftKids.length > 0 ? hGap : 0) +
+    rootSize.width +
+    (rightKids.length > 0 ? hGap : 0) +
+    rightW;
+  const centerY = padding + contentH / 2;
+
+  if (leftKids.length > 0) {
+    const leftAnchor = rootLeft - hGap;
+    let cursor = centerY - leftH / 2;
+    for (const c of leftKids) {
+      placeSide(c, 'left', leftAnchor, cursor, 1);
+      const cb = boxes.get(c.id);
+      if (cb) cb.parentId = doc.root.id;
+      edges.push({ fromId: doc.root.id, toId: c.id });
+      cursor += extentOf(c) + vGap;
+    }
+  }
+  if (rightKids.length > 0) {
+    const rightAnchor = rootRight + hGap;
+    let cursor = centerY - rightH / 2;
+    for (const c of rightKids) {
+      placeSide(c, 'right', rightAnchor, cursor, 1);
+      const cb = boxes.get(c.id);
+      if (cb) cb.parentId = doc.root.id;
+      edges.push({ fromId: doc.root.id, toId: c.id });
+      cursor += extentOf(c) + vGap;
+    }
+  }
+  boxes.set(doc.root.id, {
+    id: doc.root.id,
+    x: rootLeft,
+    y: centerY - rootSize.height / 2,
+    width: rootSize.width,
+    height: rootSize.height,
+    depth: 0,
+    parentId: null,
+  });
+
+  return {
+    boxes,
+    edges,
+    width: contentW + padding * 2,
+    height: contentH + padding * 2,
+  };
+}
+
+/** 组织结构图（向下）：根在上，子节点横向排在父节点下方并各自居中 */
+export function layoutOrg(
+  doc: MindDoc,
+  sizeOf: (node: MindNode) => NodeSize,
+  opts: LayoutOptions = {},
+): LayoutResult {
+  const padding = opts.padding ?? 32;
+  const boxes = new Map<string, LayoutBox>();
+  const edges: LayoutEdge[] = [];
+  const widthCache = new Map<string, number>();
+  const heightCache = new Map<string, number>();
+
+  const subtreeWidth = (node: MindNode): number => {
+    const cached = widthCache.get(node.id);
+    if (cached !== undefined) return cached;
+    const own = sizeOf(node).width;
+    const children = node.collapsed === true ? [] : node.children;
+    if (children.length === 0) {
+      widthCache.set(node.id, own);
+      return own;
+    }
+    let sum = 0;
+    children.forEach((c, i) => {
+      sum += subtreeWidth(c);
+      if (i < children.length - 1) sum += ORG_SIBLING_GAP;
+    });
+    const result = Math.max(own, sum);
+    widthCache.set(node.id, result);
+    return result;
+  };
+
+  const subtreeHeight = (node: MindNode): number => {
+    const cached = heightCache.get(node.id);
+    if (cached !== undefined) return cached;
+    const own = sizeOf(node).height;
+    const children = node.collapsed === true ? [] : node.children;
+    if (children.length === 0) {
+      heightCache.set(node.id, own);
+      return own;
+    }
+    let maxChild = 0;
+    for (const c of children) maxChild = Math.max(maxChild, subtreeHeight(c));
+    const result = own + ORG_LEVEL_GAP + maxChild;
+    heightCache.set(node.id, result);
+    return result;
+  };
+
+  const place = (node: MindNode, blockLeft: number, top: number, depth: number): void => {
+    const s = sizeOf(node);
+    const bw = subtreeWidth(node);
+    const x = blockLeft + (bw - s.width) / 2;
+    boxes.set(node.id, {
+      id: node.id,
+      x,
+      y: top,
+      width: s.width,
+      height: s.height,
+      depth,
+      parentId: null,
+    });
+    const children = node.collapsed === true ? [] : node.children;
+    if (children.length === 0) return;
+    let total = 0;
+    children.forEach((c, i) => {
+      total += subtreeWidth(c);
+      if (i < children.length - 1) total += ORG_SIBLING_GAP;
+    });
+    let cursor = blockLeft + (bw - total) / 2;
+    const childTop = top + s.height + ORG_LEVEL_GAP;
+    for (const c of children) {
+      const cw = subtreeWidth(c);
+      place(c, cursor, childTop, depth + 1);
+      const cb = boxes.get(c.id);
+      if (cb) cb.parentId = node.id;
+      edges.push({ fromId: node.id, toId: c.id });
+      cursor += cw + ORG_SIBLING_GAP;
+    }
+  };
+
+  const rootW = subtreeWidth(doc.root);
+  const rootH = subtreeHeight(doc.root);
+  place(doc.root, padding, padding, 0);
+  return {
+    boxes,
+    edges,
+    width: rootW + padding * 2,
+    height: rootH + padding * 2,
+  };
+}
+
+/** 按文档记录的结构选择布局（缺省向右逻辑图） */
+export function layoutTree(
+  doc: MindDoc,
+  sizeOf: (node: MindNode) => NodeSize,
+  opts: LayoutOptions = {},
+): LayoutResult {
+  switch (doc.layout ?? 'right') {
+    case 'left':
+      return layoutLeftward(doc, sizeOf, opts);
+    case 'mindmap':
+      return layoutMindMap(doc, sizeOf, opts);
+    case 'org':
+      return layoutOrg(doc, sizeOf, opts);
+    default:
+      return layoutRightward(doc, sizeOf, opts);
+  }
 }

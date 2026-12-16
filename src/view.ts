@@ -1,7 +1,9 @@
 import { FileView, Menu, Notice, TFile, WorkspaceLeaf } from 'obsidian';
 import type MindPlugin from './main';
 import type {
+  EdgeStyle,
   HighlightColor,
+  LayoutKind,
   LayoutResult,
   MindDoc,
   MindNode,
@@ -11,6 +13,7 @@ import type {
 import {
   HIGHLIGHT_COLORS,
   MAX_UNDO,
+  ORG_LEVEL_GAP,
   addChild,
   addSibling,
   addSiblingBefore,
@@ -22,7 +25,7 @@ import {
   flattenAll,
   flattenVisible,
   indentNode,
-  layoutRightward,
+  layoutTree,
   moveAfterSibling,
   moveNode,
   moveSibling,
@@ -32,6 +35,7 @@ import {
   removeNodes,
   serializeMind,
   setCollapsed,
+  setDocLayout,
   setDone,
   setHighlight,
   setNodeIcon,
@@ -47,8 +51,8 @@ import {
   createNodeEl,
   downloadBlob,
   rasterizeSvgToPng,
-  trunkXFor,
 } from './render';
+import { createStructurePreviewSvg } from './structurePreview';
 import type { Rect } from './render';
 import { MIND_ICON_ID, icon } from './icons';
 import { IconPickerModal } from './iconPicker';
@@ -58,6 +62,18 @@ import { joinVaultPath, sanitizeFileName } from './modals';
 export const VIEW_TYPE_MIND = 'obsidian-mind-view';
 export const MIND_EXTENSION = 'mind';
 const SAVE_DELAY = 300;
+
+const LAYOUT_OPTIONS: { kind: LayoutKind; label: string }[] = [
+  { kind: 'right', label: '向右逻辑图' },
+  { kind: 'left', label: '向左逻辑图' },
+  { kind: 'mindmap', label: '思维导图（左右分布）' },
+  { kind: 'org', label: '组织结构图（向下）' },
+];
+
+const EDGE_OPTIONS: { style: EdgeStyle; label: string }[] = [
+  { style: 'elbow', label: '折线' },
+  { style: 'curve', label: '曲线' },
+];
 
 const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
   yellow: '黄色',
@@ -157,6 +173,10 @@ export class MindFileView extends FileView {
   private toolbarEl!: HTMLElement;
   private zoomDockEl!: HTMLElement;
   private zoomLabelEl!: HTMLButtonElement;
+  private structureBtnEl!: HTMLButtonElement;
+  private structurePanelEl!: HTMLElement;
+  private structureOptionBtns = {} as Record<LayoutKind, HTMLButtonElement>;
+  private edgeOptionBtns = {} as Record<EdgeStyle, HTMLButtonElement>;
   private bodyEl!: HTMLElement;
   private mapAreaEl!: HTMLElement;
   private worldEl!: HTMLElement;
@@ -208,6 +228,16 @@ export class MindFileView extends FileView {
     this.keydownBound = true;
     this.contentEl.addEventListener('keydown', (e) => this.onViewKeydown(e), true);
     this.contentEl.addEventListener('paste', (e) => this.onViewPaste(e), true);
+    this.contentEl.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!this.isStructurePanelOpen()) return;
+        const t = e.target as HTMLElement;
+        if (t.closest('.om-structure-panel') || t.closest('.om-structure-btn')) return;
+        this.closeStructurePanel();
+      },
+      true,
+    );
   }
 
   /**
@@ -527,6 +557,15 @@ export class MindFileView extends FileView {
 
     // 画布右下角悬浮缩放条
     this.zoomDockEl = this.bodyEl.createDiv({ cls: 'om-zoom-dock' });
+    this.structureBtnEl = mk(
+      'layout',
+      '结构与分支线',
+      () => this.toggleStructurePanel(),
+      this.zoomDockEl,
+    );
+    this.structureBtnEl.classList.add('om-structure-btn');
+    this.structureBtnEl.setAttribute('aria-expanded', 'false');
+    this.zoomDockEl.createDiv({ cls: 'om-dock-sep' });
     mk('zoomOut', '缩小 (Cmd/Ctrl+-)', () => this.zoomBy(1 / 1.2), this.zoomDockEl);
     this.zoomLabelEl = this.zoomDockEl.createEl('button', {
       cls: 'om-tbtn om-zoom-label',
@@ -536,6 +575,58 @@ export class MindFileView extends FileView {
     this.zoomLabelEl.addEventListener('click', () => this.resetZoom());
     mk('zoomIn', '放大 (Cmd/Ctrl+=)', () => this.zoomBy(1.2), this.zoomDockEl);
     mk('fit', '适配视图', () => this.fitView(), this.zoomDockEl);
+
+    // 结构 / 分支线选择浮层（点击缩放条里的结构图标展开）
+    this.structurePanelEl = this.bodyEl.createDiv({
+      cls: 'om-structure-panel',
+      attr: { role: 'dialog', 'aria-label': '结构与分支线' },
+    });
+    this.structurePanelEl.style.display = 'none';
+    const mkSection = (title: string): HTMLElement => {
+      const sec = this.structurePanelEl.createDiv({ cls: 'om-structure-section' });
+      sec.createDiv({ cls: 'om-structure-title', text: title });
+      return sec;
+    };
+    const layoutSec = mkSection('结构');
+    const layoutGrid = layoutSec.createDiv({ cls: 'om-structure-options' });
+    for (const opt of LAYOUT_OPTIONS) {
+      const b = layoutGrid.createEl('button', {
+        cls: 'om-structure-option',
+        attr: {
+          type: 'button',
+          title: opt.label,
+          'aria-label': opt.label,
+          'aria-pressed': 'false',
+        },
+      });
+      b.appendChild(createStructurePreviewSvg(opt.kind));
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.applyLayout(opt.kind);
+      });
+      this.structureOptionBtns[opt.kind] = b;
+    }
+    const edgeSec = mkSection('分支线');
+    const edgeGrid = edgeSec.createDiv({ cls: 'om-structure-options om-edge-options' });
+    for (const opt of EDGE_OPTIONS) {
+      const b = edgeGrid.createEl('button', {
+        cls: 'om-edge-option',
+        attr: {
+          type: 'button',
+          title: opt.label,
+          'aria-label': opt.label,
+          'aria-pressed': 'false',
+        },
+      });
+      b.appendChild(createStructurePreviewSvg(opt.style));
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.applyEdgeStyle(opt.style);
+      });
+      this.edgeOptionBtns[opt.style] = b;
+    }
 
     // 节点操作浮窗：选中/聚焦节点后悬浮在画布底部
     this.nodeDockEl = this.bodyEl.createDiv({ cls: 'om-node-dock' });
@@ -708,6 +799,65 @@ export class MindFileView extends FileView {
     this.modeBtn.empty();
     this.modeBtn.appendChild(icon(this.mode === 'map' ? 'list' : 'map'));
     this.updateNodeDock();
+    this.updateStructurePanel();
+  }
+
+  /** 刷新结构 / 分支线面板的选中态 */
+  private isStructurePanelOpen(): boolean {
+    return !!this.structurePanelEl && this.structurePanelEl.style.display !== 'none';
+  }
+
+  private updateStructurePanel(): void {
+    if (!this.structurePanelEl) return;
+    const layout = this.doc.layout ?? 'right';
+    const edge = this.doc.edgeStyle ?? 'elbow';
+    for (const kind of Object.keys(this.structureOptionBtns) as LayoutKind[]) {
+      const btn = this.structureOptionBtns[kind];
+      const active = kind === layout;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    for (const style of Object.keys(this.edgeOptionBtns) as EdgeStyle[]) {
+      const btn = this.edgeOptionBtns[style];
+      const active = style === edge;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  private toggleStructurePanel(): void {
+    if (this.isStructurePanelOpen()) this.closeStructurePanel();
+    else this.openStructurePanel();
+  }
+
+  private openStructurePanel(): void {
+    if (this.mode !== 'map' || this.loadError) return;
+    this.structurePanelEl.style.display = '';
+    this.structureBtnEl.classList.add('is-active');
+    this.structureBtnEl.setAttribute('aria-expanded', 'true');
+    this.updateStructurePanel();
+  }
+
+  private closeStructurePanel(): void {
+    if (!this.structurePanelEl) return;
+    this.structurePanelEl.style.display = 'none';
+    this.structureBtnEl?.classList.remove('is-active');
+    this.structureBtnEl?.setAttribute('aria-expanded', 'false');
+  }
+
+  private applyLayout(kind: LayoutKind): void {
+    const next = setDocLayout(this.doc, { layout: kind });
+    if (next !== this.doc) {
+      this.commit(next);
+      this.fitView(false);
+    }
+    this.updateStructurePanel();
+  }
+
+  private applyEdgeStyle(style: EdgeStyle): void {
+    const next = setDocLayout(this.doc, { edgeStyle: style });
+    if (next !== this.doc) this.commit(next);
+    this.updateStructurePanel();
   }
 
   /** 刷新底部节点操作条（可见性、禁用态、格式激活态） */
@@ -844,6 +994,7 @@ export class MindFileView extends FileView {
   // -------------------------------------------------------------------------
 
   private renderCurrent(): void {
+    if (this.loadError || this.mode !== 'map') this.closeStructurePanel();
     this.updateToolbar();
     if (this.loadError) {
       this.mapAreaEl.style.display = 'none';
@@ -918,7 +1069,7 @@ export class MindFileView extends FileView {
       });
     }
 
-    const layout = layoutRightward(this.doc, (n: MindNode) => {
+    const layout = layoutTree(this.doc, (n: MindNode) => {
       return this.sizes.get(n.id) ?? { width: Math.max(60, n.text.length * 14 + 28), height: 32 };
     });
     this.layout = layout;
@@ -955,7 +1106,7 @@ export class MindFileView extends FileView {
       // 一个父节点的所有线段合成单条 path：共用干线只描一次边，
       // 拆成多条会把竖线重复叠加，看起来发粗、像重叠。
       const p = document.createElementNS(ns, 'path');
-      p.setAttribute('d', buildEdgePaths(from, kids).join(' '));
+      p.setAttribute('d', buildEdgePaths(from, kids, this.doc.edgeStyle ?? 'elbow').join(' '));
       p.setAttribute('fill', 'none');
       p.classList.add('om-edge');
       this.edgeSvgEl.appendChild(p);
@@ -970,34 +1121,62 @@ export class MindFileView extends FileView {
     if (this.editingId) this.mountEditor(this.editingId);
   }
 
-  /** 把有子节点节点的折叠按钮移到子节点分叉的竖直干线位置，并铺一条悬浮桥接区 */
+  /** 按当前结构把折叠按钮放到分叉点，并给节点打上方向类以摆放快捷插入控件 */
   private positionCollapseButtons(layout: LayoutResult): void {
-    const childX = new Map<string, number>();
+    const structure: LayoutKind = this.doc.layout ?? 'right';
+    const rootBox = layout.boxes.get(this.doc.root.id);
+    const rootCenterX = rootBox ? rootBox.x + rootBox.width / 2 : 0;
+    const childrenOf = new Map<string, LayoutResult['boxes'] extends Map<string, infer V> ? V[] : never>();
     for (const edge of layout.edges) {
       const to = layout.boxes.get(edge.toId);
       if (!to) continue;
-      const prev = childX.get(edge.fromId);
-      if (prev === undefined || to.x < prev) childX.set(edge.fromId, to.x);
+      const arr = childrenOf.get(edge.fromId);
+      if (arr) arr.push(to);
+      else childrenOf.set(edge.fromId, [to]);
     }
     for (const box of layout.boxes.values()) {
       const el = this.nodesLayerEl.querySelector(
         `.om-node[data-id="${box.id}"]`,
       ) as HTMLElement | null;
-      const btn = el?.querySelector('.om-collapse') as HTMLElement | null;
-      if (!el || !btn) continue;
-      let forkX: number;
-      const visibleChildX = childX.get(box.id);
-      if (visibleChildX !== undefined) {
-        forkX = trunkXFor(box, visibleChildX);
-      } else {
-        // 折叠态无子节点盒：子节点列固定在父节点右侧 hGap 处，干线再左收 TRUNK_GUTTER(22)
-        forkX = box.x + box.width + 22;
+      if (!el) continue;
+      let side: 'left' | 'right' | 'down' = 'right';
+      if (structure === 'left') side = 'left';
+      else if (structure === 'org') side = 'down';
+      else if (structure === 'mindmap') {
+        if (box.id !== this.doc.root.id) {
+          const childBoxes = childrenOf.get(box.id) ?? [];
+          if (childBoxes.length > 0) {
+            const c = childBoxes[0];
+            side = c.x + c.width / 2 < box.x + box.width / 2 ? 'left' : 'right';
+          } else {
+            side = box.x + box.width / 2 < rootCenterX - 0.5 ? 'left' : 'right';
+          }
+        }
       }
-      const center = Math.max(box.width + 8, forkX - box.x);
-      btn.style.left = `${center}px`;
+      for (const c of [
+        'om-dir-left',
+        'om-dir-right',
+        'om-dir-down',
+        'om-fork-left',
+        'om-fork-right',
+        'om-fork-down',
+      ]) {
+        el.classList.remove(c);
+      }
+      el.classList.add(`om-dir-${side}`, `om-fork-${side}`);
+      const btn = el.querySelector('.om-collapse') as HTMLElement | null;
+      if (!btn) continue;
+      btn.style.top = '';
+      if (side === 'down') {
+        btn.style.left = `${box.width / 2}px`;
+        btn.style.top = `${box.height + ORG_LEVEL_GAP / 2}px`;
+      } else if (side === 'left') {
+        btn.style.left = `${-22}px`;
+      } else {
+        btn.style.left = `${box.width + 22}px`;
+      }
       btn.style.right = 'auto';
-      const bridge = Math.max(0, center - box.width);
-      el.style.setProperty('--om-bridge', `${bridge}px`);
+      el.style.setProperty('--om-bridge', '22px');
     }
   }
 
@@ -2023,6 +2202,11 @@ export class MindFileView extends FileView {
 
   private onMapKeydown(e: KeyboardEvent): void {
     if (this.editingId) return;
+    if (e.key === 'Escape' && this.isStructurePanelOpen()) {
+      e.preventDefault();
+      this.closeStructurePanel();
+      return;
+    }
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
@@ -2614,7 +2798,7 @@ export class MindFileView extends FileView {
       layer.remove();
     }
 
-    const layout = layoutRightward(expanded, (n) => {
+    const layout = layoutTree(expanded, (n) => {
       return sizes.get(n.id) ?? fallbackSize(n);
     });
     return { layout, doc: expanded };
