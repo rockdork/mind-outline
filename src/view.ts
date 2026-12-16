@@ -153,6 +153,8 @@ export class MindFileView extends FileView {
   private zoomTouched = false;
   private zoomSaveTimer: number | null = null;
   private layout: LayoutResult | null = null;
+  /** 折叠/展开后保持屏幕位置不动的锚点节点（被操作的那个节点） */
+  private pendingAnchorId: string | null = null;
   private readonly sizes = new Map<string, NodeSize>();
   private interaction: Interaction | null = null;
   /** 自行判定节点双击：不依赖浏览器 dblclick（可能被重定向/吞掉） */
@@ -336,6 +338,7 @@ export class MindFileView extends FileView {
     this.loadedOnce = false;
     this.sizes.clear();
     this.layout = null;
+    this.pendingAnchorId = null;
   }
 
   async onLoadFile(_file: TFile): Promise<void> {
@@ -371,6 +374,8 @@ export class MindFileView extends FileView {
     this.clearZoomSaveTimer();
     this.doc = createDoc();
     this.sizes.clear();
+    this.layout = null;
+    this.pendingAnchorId = null;
 
     this.buildShell();
 
@@ -1125,6 +1130,7 @@ export class MindFileView extends FileView {
       this.mapAreaEl.style.display = 'none';
       this.outlineEl.style.display = '';
       this.zoomDockEl.style.display = 'none';
+      this.pendingAnchorId = null;
       this.renderOutline();
     }
   }
@@ -1180,10 +1186,27 @@ export class MindFileView extends FileView {
       });
     }
 
+    const prevBoxes = this.layout?.boxes ?? null;
     const layout = layoutTree(this.doc, (n: MindNode) => {
       return this.sizes.get(n.id) ?? { width: Math.max(60, n.text.length * 14 + 28), height: 32 };
     });
     this.layout = layout;
+
+    // 折叠/展开会让整棵树重新居中排布，世界坐标整体漂移；
+    // 补偿平移量，让「被操作的节点（或选中节点、根节点）」在屏幕上停在原地。
+    const anchorId =
+      this.pendingAnchorId ??
+      (this.selectedId && layout.boxes.has(this.selectedId) ? this.selectedId : null) ??
+      this.doc.root.id;
+    this.pendingAnchorId = null;
+    if (prevBoxes) {
+      const prev = prevBoxes.get(anchorId);
+      const now = layout.boxes.get(anchorId);
+      if (prev && now) {
+        this.tx -= (now.x - prev.x) * this.scale;
+        this.ty -= (now.y - prev.y) * this.scale;
+      }
+    }
 
     // 绝对定位每个节点
     for (const box of layout.boxes.values()) {
@@ -2633,6 +2656,7 @@ export class MindFileView extends FileView {
   private collapseAction(id: string): void {
     const next = toggleCollapse(this.doc, id);
     if (next === this.doc) return;
+    this.pendingAnchorId = id;
     this.commit(next);
     this.pruneHiddenSelection();
   }
@@ -2653,6 +2677,7 @@ export class MindFileView extends FileView {
     let next = this.doc;
     for (const id of ids) next = setCollapsed(next, id, anyExpanded);
     if (next === this.doc) return;
+    this.pendingAnchorId = ids[0];
     this.commit(next);
     this.pruneHiddenSelection();
   }
