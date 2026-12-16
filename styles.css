@@ -872,76 +872,206 @@ button.om-dock-swatch.is-active {
 /* ---------------- 节点图标选择器 ---------------- */
 
 .om-modal-shell.om-icon-shell {
-  width: min(380px, 92vw);
+  width: min(400px, 92vw);
+}
+
+.om-icon-shell .modal-header,
+.om-icon-shell .modal-title {
+  display: none;
+}
+
+.om-icon-shell .modal-content {
+  padding: 16px 18px 14px;
+}
+
+.om-icon-content {
+  display: flex;
+  flex-direction: column;
+  animation: om-icon-open 0.16s ease-out;
+}
+
+@keyframes om-icon-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.om-icon-header {
+  padding-right: 26px;
+  margin-bottom: 12px;
+}
+
+.om-icon-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-normal);
+  letter-spacing: 0.01em;
+}
+
+.om-icon-subtitle {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-faint);
 }
 
 .om-icon-top {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 10px;
 }
 
-.om-icon-search {
+.om-icon-search-wrap {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--background-secondary);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+
+.om-icon-search-wrap:focus-within {
+  border-color: var(--interactive-accent);
+  background: var(--background-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+
+.om-icon-search-ic {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+input.om-icon-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--text-normal);
   font-size: 13px;
+}
+
+input.om-icon-search:focus {
+  border: none;
+  box-shadow: none;
+}
+
+input.om-icon-search::placeholder {
+  color: var(--text-faint);
 }
 
 button.om-icon-clear {
   flex: 0 0 auto;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
   background: var(--background-secondary);
   box-shadow: none;
   color: var(--text-muted);
-  font-size: 12px;
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 button.om-icon-clear:hover {
   background: var(--background-modifier-hover);
-  color: var(--text-normal);
+  color: var(--text-error);
+  box-shadow: none;
+}
+
+.om-icon-clear svg {
+  width: 16px;
+  height: 16px;
 }
 
 .om-icon-list {
   max-height: 58vh;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 2px 4px 2px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--background-modifier-border) transparent;
+}
+
+.om-icon-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.om-icon-list::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--background-modifier-border);
+}
+
+.om-icon-list::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .om-icon-group + .om-icon-group {
-  margin-top: 6px;
+  margin-top: 2px;
 }
 
 button.om-icon-group-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
-  height: 28px;
-  padding: 0 2px;
+  height: 30px;
+  padding: 0 5px 0 4px;
   border: none;
-  border-radius: 4px;
+  border-radius: 7px;
   background: transparent;
   box-shadow: none;
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   text-align: left;
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 button.om-icon-group-head:hover {
+  background: var(--background-modifier-hover);
   color: var(--text-normal);
-  background: transparent;
   box-shadow: none;
 }
 
 .om-icon-chevron {
-  width: 13px;
-  height: 13px;
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.55;
   transform: rotate(90deg);
   transition: transform 0.14s ease;
 }
@@ -950,11 +1080,34 @@ button.om-icon-group-head:hover {
   transform: rotate(0deg);
 }
 
+.om-icon-group-name {
+  flex: 1 1 auto;
+}
+
+.om-icon-count {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--background-secondary);
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
 .om-icon-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
-  padding: 4px 0 6px 17px;
+  grid-template-columns: repeat(5, 48px);
+  justify-content: space-between;
+  gap: 6px 0;
+  margin: 0 2px;
+  padding: 4px 0 8px 4px;
 }
 
 .om-icon-group.is-collapsed .om-icon-grid {
@@ -965,28 +1118,37 @@ button.om-icon-item {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 42px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   box-shadow: none;
   cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 button.om-icon-item:hover {
   background: var(--background-modifier-hover);
   box-shadow: none;
+  transform: translateY(-1px);
 }
 
 button.om-icon-item.is-active {
-  background: var(--background-modifier-hover);
-  box-shadow: inset 0 0 0 1.5px var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--interactive-accent) 75%, transparent);
 }
 
 button.om-icon-item svg {
   display: block;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+}
+
+.om-icon-empty {
+  padding: 26px 0 22px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-faint);
 }

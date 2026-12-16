@@ -1,4 +1,5 @@
 import { App, Modal } from 'obsidian';
+import { icon } from './icons';
 import {
   NODE_ICON_GROUPS,
   createNodeIconElement,
@@ -7,7 +8,19 @@ import {
 
 export interface IconPickerOptions {
   current?: string | null;
+  /** 选中节点数量（多选时提示批量应用） */
+  count?: number;
   onPick: (icon: string | null) => void;
+}
+
+function svgEl(markup: string, cls: string): SVGSVGElement {
+  const doc = new DOMParser().parseFromString(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${markup}</svg>`,
+    'image/svg+xml',
+  );
+  const svg = document.importNode(doc.documentElement, true) as unknown as SVGSVGElement;
+  svg.classList.add(cls);
+  return svg;
 }
 
 export class IconPickerModal extends Modal {
@@ -21,24 +34,44 @@ export class IconPickerModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    this.modalEl.addClass('om-modal-shell');
-    this.modalEl.addClass('om-icon-shell');
-    this.titleEl.setText('节点图标');
+    this.modalEl.addClass('om-modal-shell', 'om-icon-shell');
+    this.titleEl.setText('选择节点图标');
     contentEl.empty();
-    contentEl.addClass('om-modal');
+    contentEl.addClass('om-icon-content');
+    contentEl.setAttribute('aria-label', '选择节点图标');
+
+    const count = this.opts.count ?? 1;
+    const header = contentEl.createDiv({ cls: 'om-icon-header' });
+    header.createDiv({ cls: 'om-icon-title', text: '选择节点图标' });
+    header.createDiv({
+      cls: 'om-icon-subtitle',
+      text:
+        count > 1
+          ? `点击应用到选中的 ${count} 个节点`
+          : '作为前导图标显示在节点文字之前',
+    });
 
     const top = contentEl.createDiv({ cls: 'om-icon-top' });
-    const search = top.createEl('input', {
-      cls: 'om-modal-input om-icon-search',
+    const searchWrap = top.createDiv({ cls: 'om-icon-search-wrap' });
+    searchWrap.appendChild(
+      svgEl(
+        '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
+        'om-icon-search-ic',
+      ),
+    );
+    const search = searchWrap.createEl('input', {
+      cls: 'om-icon-search',
       type: 'text',
-      attr: { placeholder: '搜索图标（优先级 / 标签 / 进度 / 旗帜 / 星标 / 月份）' },
+      attr: { placeholder: '搜索图标…', 'aria-label': '搜索图标' },
     });
+    search.spellcheck = false;
+
     if (this.opts.current) {
       const clear = top.createEl('button', {
         cls: 'om-icon-clear',
-        text: '移除',
-        attr: { type: 'button', title: '移除节点图标' },
+        attr: { type: 'button', title: '移除当前图标', 'aria-label': '移除当前图标' },
       });
+      clear.appendChild(icon('eraser'));
       clear.addEventListener('click', () => this.pick(null));
     }
 
@@ -49,19 +82,15 @@ export class IconPickerModal extends Modal {
         cls: 'om-icon-group-head',
         attr: { type: 'button', 'aria-expanded': 'true' },
       });
-      const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      chev.setAttribute('viewBox', '0 0 24 24');
-      chev.classList.add('om-icon-chevron');
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', 'M9 6l6 6-6 6');
-      path.setAttribute('fill', 'none');
-      path.setAttribute('stroke', 'currentColor');
-      path.setAttribute('stroke-width', '2');
-      path.setAttribute('stroke-linecap', 'round');
-      path.setAttribute('stroke-linejoin', 'round');
-      chev.appendChild(path);
-      head.appendChild(chev);
-      head.createSpan({ text: g.name });
+      head.appendChild(
+        svgEl('<path d="m9 6 6 6-6 6"/>', 'om-icon-chevron'),
+      );
+      head.createSpan({ cls: 'om-icon-group-name', text: g.name });
+      head.createSpan({
+        cls: 'om-icon-count',
+        text: String(g.items.length),
+        attr: { 'aria-hidden': 'true' },
+      });
       const grid = section.createDiv({ cls: 'om-icon-grid' });
       const records: { btn: HTMLButtonElement; item: NodeIconOption }[] = [];
       for (const item of g.items) {
@@ -69,7 +98,10 @@ export class IconPickerModal extends Modal {
           cls: 'om-icon-item',
           attr: { type: 'button', title: item.label, 'aria-label': item.label },
         });
-        if (item.id === this.opts.current) btn.addClass('is-active');
+        if (item.id === this.opts.current) {
+          btn.addClass('is-active');
+          btn.setAttribute('aria-pressed', 'true');
+        }
         const svg = createNodeIconElement(item.id);
         if (svg) btn.appendChild(svg);
         btn.addEventListener('click', () => this.pick(item.id));
@@ -85,8 +117,15 @@ export class IconPickerModal extends Modal {
       return { section, head, records, name: g.name };
     });
 
+    const empty = contentEl.createDiv({
+      cls: 'om-icon-empty',
+      text: '没有匹配的图标',
+    });
+    empty.style.display = 'none';
+
     const filter = (): void => {
       const q = search.value.trim().toLowerCase();
+      let totalShown = 0;
       for (const g of groups) {
         let shown = 0;
         for (const { btn, item } of g.records) {
@@ -98,20 +137,21 @@ export class IconPickerModal extends Modal {
           if (hit) shown += 1;
         }
         g.section.style.display = shown > 0 ? '' : 'none';
+        totalShown += shown;
         if (q !== '' && shown > 0 && this.collapsed.has(g.name)) {
           // 搜索时自动展开有命中的分组
           g.section.removeClass('is-collapsed');
           g.head.setAttribute('aria-expanded', 'true');
         }
       }
+      empty.style.display = totalShown === 0 ? '' : 'none';
     };
     search.addEventListener('input', filter);
 
     search.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') {
         ev.preventDefault();
-        const q = search.value.trim();
-        if (q === '') return;
+        if (search.value.trim() === '') return;
         const first = list.querySelector(
           '.om-icon-item:not([style*="display: none"])',
         ) as HTMLButtonElement | null;

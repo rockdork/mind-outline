@@ -2150,6 +2150,7 @@ export class MindFileView extends FileView {
     const current = findNode(this.doc.root, primary)?.icon ?? null;
     new IconPickerModal(this.app, {
       current,
+      count: ids.length,
       onPick: (icon) => {
         const next = setNodeIcon(this.doc, ids, icon);
         if (next !== this.doc) this.commit(next);
