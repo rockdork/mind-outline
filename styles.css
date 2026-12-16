@@ -440,8 +440,8 @@
 .om-collapse {
   position: absolute;
   top: 50%;
-  right: -9px;
-  transform: translateY(-50%);
+  left: 100%;
+  transform: translate(-50%, -50%);
   min-width: 17px;
   height: 17px;
   padding: 0 4px;
@@ -459,16 +459,25 @@
   cursor: pointer;
   z-index: 1;
   opacity: 0;
-  visibility: hidden;
   transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+/* 悬浮桥接：从分叉按钮向左延伸到父节点右边缘，鼠标移过去不会中途消失 */
+.om-collapse::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  right: 100%;
+  width: var(--om-bridge, 22px);
 }
 
 .om-node:hover .om-collapse,
 .om-node.is-selected .om-collapse,
 .om-node.is-collapsed .om-collapse,
-.om-collapse.is-collapsed {
+.om-collapse.is-collapsed,
+.om-collapse:focus-visible {
   opacity: 1;
-  visibility: visible;
 }
 
 /* 收起态：圆点用强调色，未悬浮也一眼可见 */

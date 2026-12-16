@@ -456,6 +456,8 @@ export interface LayoutEdge {
 export interface LayoutResult {
   boxes: Map<string, LayoutBox>;
   edges: LayoutEdge[];
+  /** 每层节点的列左边界 x（供视图定位分叉点等） */
+  colX: number[];
   width: number;
   height: number;
 }
@@ -580,5 +582,5 @@ export function layoutRightward(
   width += padding;
   height += padding;
 
-  return { boxes, edges, width, height };
+  return { boxes, edges, colX, width, height };
 }

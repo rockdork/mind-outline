@@ -35,6 +35,7 @@ import {
   createNodeEl,
   downloadBlob,
   rasterizeSvgToPng,
+  trunkXFor,
 } from './render';
 import type { Rect } from './render';
 import { MIND_ICON_ID, icon } from './icons';
@@ -701,6 +702,9 @@ export class MindFileView extends FileView {
       el.style.top = `${box.y}px`;
     }
 
+    // 收起/展开按钮放到子节点分叉（共用干线）处
+    this.positionCollapseButtons(layout);
+
     // 连线
     this.edgeSvgEl.setAttribute('width', String(Math.ceil(layout.width)));
     this.edgeSvgEl.setAttribute('height', String(Math.ceil(layout.height)));
@@ -733,6 +737,40 @@ export class MindFileView extends FileView {
     }
     this.applyTransformNow();
     if (this.editingId) this.mountEditor(this.editingId);
+  }
+
+  /** 把有子节点节点的折叠按钮移到子节点分叉的竖直干线位置，并铺一条悬浮桥接区 */
+  private positionCollapseButtons(layout: LayoutResult): void {
+    const childX = new Map<string, number>();
+    for (const edge of layout.edges) {
+      const to = layout.boxes.get(edge.toId);
+      if (!to) continue;
+      const prev = childX.get(edge.fromId);
+      if (prev === undefined || to.x < prev) childX.set(edge.fromId, to.x);
+    }
+    for (const box of layout.boxes.values()) {
+      const el = this.nodesLayerEl.querySelector(
+        `.om-node[data-id="${box.id}"]`,
+      ) as HTMLElement | null;
+      const btn = el?.querySelector('.om-collapse') as HTMLElement | null;
+      if (!el || !btn) continue;
+      let forkX: number;
+      const visibleChildX = childX.get(box.id);
+      if (visibleChildX !== undefined) {
+        forkX = trunkXFor(box, visibleChildX);
+      } else {
+        const nextColX = layout.colX[box.depth + 1];
+        forkX =
+          nextColX !== undefined
+            ? trunkXFor(box, nextColX)
+            : box.x + box.width + 22;
+      }
+      const center = Math.max(box.width + 8, forkX - box.x);
+      btn.style.left = `${center}px`;
+      btn.style.right = 'auto';
+      const bridge = Math.max(0, center - box.width);
+      el.style.setProperty('--om-bridge', `${bridge}px`);
+    }
   }
 
   /** 立即写入 transform（用于布局刚变、必须同步生效的场合） */

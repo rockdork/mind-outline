@@ -167,7 +167,7 @@ const TRUNK_GUTTER = 22;
  * 同一层的父节点宽窄不同，若按各自宽度算干线，同层会出现两根几乎重合的竖线，
  * 看起来就是「竖线重叠」。
  */
-function trunkXFor(from: Rect, childX: number): number {
+export function trunkXFor(from: Rect, childX: number): number {
   const x1 = from.x + from.width;
   return Math.min(Math.max(childX - TRUNK_GUTTER, x1 + 8), childX - 8);
 }
