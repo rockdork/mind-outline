@@ -11,7 +11,7 @@
 > | 拿不准某个做法是否被禁止 | `AGENTS.md` |
 > | 跨产品规划 / 动到别处 | `docs/` |
 
-# AGENTS.md · obsidian-mind
+# AGENTS.md · mind-outline（Mind Outline）
 
 > Obsidian 思维导图插件（幕布式：大纲 ↔ 导图双向）。产品规格见 [docs/PRD.md](docs/PRD.md)，怎么用见 [README.md](README.md)。
 
