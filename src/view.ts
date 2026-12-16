@@ -1198,7 +1198,7 @@ export class MindFileView extends FileView {
     // 收起/展开按钮放到子节点分叉（共用干线）处
     this.positionCollapseButtons(layout);
 
-    // 连线
+    // 连线（SVG overflow visible，收起徽标的连接短线超出 layout 边界也能显示）
     this.edgeSvgEl.setAttribute('width', String(Math.ceil(layout.width)));
     this.edgeSvgEl.setAttribute('height', String(Math.ceil(layout.height)));
     this.edgeSvgEl.setAttribute('viewBox', `0 0 ${Math.ceil(layout.width)} ${Math.ceil(layout.height)}`);
@@ -1288,6 +1288,27 @@ export class MindFileView extends FileView {
       }
       btn.style.right = 'auto';
       el.style.setProperty('--om-bridge', '22px');
+
+      // 收起态：子节点被隐藏后布局里没有连线，父节点到数量徽标之间补一条短线，
+      // 让数字和节点连在一起、不再像悬空在远处。
+      if (el.classList.contains('is-collapsed')) {
+        const ns = 'http://www.w3.org/2000/svg';
+        const p = document.createElementNS(ns, 'path');
+        const cy = box.y + box.height / 2;
+        let d: string;
+        if (side === 'down') {
+          const cx = box.x + box.width / 2;
+          d = `M ${cx} ${box.y + box.height} V ${box.y + box.height + ORG_LEVEL_GAP / 2}`;
+        } else if (side === 'left') {
+          d = `M ${box.x} ${cy} H ${box.x - 22}`;
+        } else {
+          d = `M ${box.x + box.width} ${cy} H ${box.x + box.width + 22}`;
+        }
+        p.setAttribute('d', d);
+        p.setAttribute('fill', 'none');
+        p.classList.add('om-edge');
+        this.edgeSvgEl.appendChild(p);
+      }
     }
   }
 

@@ -145,3 +145,4 @@
 - **v0.2.36** — 视觉底色改回跟随 Obsidian 主题变量（`--background-primary/secondary`、`--background-modifier-border/hover`、`--text-normal/muted/faint`、`--interactive-accent`、`--text-on-accent`），彻底移除自定义 `.theme-dark .om-root` 深色石板底色；画布、侧栏、节点、连线、浮层、导出配色都随 Obsidian 浅色/深色主题自动融合。
 - **v0.2.37** — 左侧工具栏从占位竖条改为画布左上角悬浮胶囊（毛玻璃圆角、不占版面）；适配视图与大纲视图左侧留出避让边距；快捷键面板与结构面板从胶囊向右展开。
 - **v0.2.38** — 字体统一跟随 Obsidian 编辑器：根容器正文字体取 `--font-text` / `--font-interface`、字号取 `--font-text-size`、行高取 `--line-height-normal`；节点 0.9×、根节点 0.95×、大纲行 1×；导出 SVG/PNG 使用实测字体栈、字号与行高，保持所见即所得。
+- **v0.2.39** — 收起态补连接短线：父节点右边缘（左向为左缘、向下为底缘）到收起数量徽标之间画一条 22px 短连线，数字不再显得悬空；各结构方向同步。
