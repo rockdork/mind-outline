@@ -743,14 +743,22 @@ export class MindFileView extends FileView {
     // 导致拿不到节点、双击不进入编辑、右键菜单也不出现。
     this.mapAreaEl.addEventListener('dblclick', (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest('.om-collapse') || t.closest('.om-node-input') || t.closest('.om-quick')) return;
+      if (
+        t.closest('.om-collapse') ||
+        t.closest('.om-node-input') ||
+        t.closest('.om-quick') ||
+        t.closest('.om-fork-hit')
+      ) {
+        return;
+      }
       let el = t.closest('.om-node') as HTMLElement | null;
       if (!el) {
         const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
         if (
           hit?.closest('.om-collapse') ||
           hit?.closest('.om-node-input') ||
-          hit?.closest('.om-quick')
+          hit?.closest('.om-quick') ||
+          hit?.closest('.om-fork-hit')
         ) {
           return;
         }
@@ -771,12 +779,9 @@ export class MindFileView extends FileView {
       if (quick) {
         const el = quick.closest('.om-node') as HTMLElement | null;
         const id = el?.dataset.id;
-        const action = quick.dataset.quick;
         if (id) {
           this.setSelected(id);
-          if (action === 'child') this.addChildAction();
-          else if (action === 'above') this.addSiblingAction(true);
-          else if (action === 'below') this.addSiblingAction();
+          if (quick.dataset.quick === 'child') this.addChildAction();
         }
         return;
       }
@@ -1898,7 +1903,13 @@ export class MindFileView extends FileView {
   private onPointerDown(e: PointerEvent): void {
     const target = e.target as HTMLElement;
     // 点在编辑框内：交给输入框处理
-    if (target.closest('.om-node-input') || target.closest('.om-quick')) return;
+    if (
+      target.closest('.om-node-input') ||
+      target.closest('.om-quick') ||
+      target.closest('.om-fork-hit')
+    ) {
+      return;
+    }
     // 编辑中点了别处：先提交当前编辑，再继续选择/平移
     if (this.editingId && this.finishEdit) this.finishEdit(true);
     // 右键不进入拖拽/选中流程，交给 contextmenu 处理（否则 pointer capture 会让菜单拿不到节点）

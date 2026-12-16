@@ -162,23 +162,21 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
       toggle.title = '折叠';
     }
     node.appendChild(toggle);
+    // 右侧连线/分叉处的悬浮感应区：只有鼠标移到线上才显示收起「−」
+    const forkHit = document.createElement('div');
+    forkHit.classList.add('om-fork-hit');
+    node.appendChild(forkHit);
   }
 
-  const quick = (cls: string, action: string, label: string, glyph: string): void => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.classList.add('om-quick', cls);
-    b.dataset.quick = action;
-    b.setAttribute('aria-label', label);
-    b.title = label;
-    b.textContent = glyph;
-    node.appendChild(b);
-  };
-  quick('om-quick-add', 'child', '添加子节点', '+');
-  if (!p.isRoot) {
-    quick('om-quick-above', 'above', '在上方插入同级节点', '+');
-    quick('om-quick-below', 'below', '在下方插入同级节点', '+');
-  }
+  // 聚焦节点右侧只留一个「＋」加子节点；收起「−」由分叉线悬浮触发（见 CSS）
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.classList.add('om-quick', 'om-quick-add');
+  add.dataset.quick = 'child';
+  add.setAttribute('aria-label', '添加子节点');
+  add.title = '添加子节点';
+  add.textContent = '+';
+  node.appendChild(add);
   return node;
 }
 
