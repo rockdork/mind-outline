@@ -18,8 +18,18 @@ export interface MindNode {
   done?: boolean;
   /** 节点前置图标 id（可选；内置彩色 SVG 图标，非文字/emoji） */
   icon?: string;
+  /** 文字样式（可选）：加粗 / 斜体 / 下划线 / 高亮颜色 */
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  highlight?: HighlightColor;
   children: MindNode[];
 }
+
+export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'purple', 'pink'] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+const HIGHLIGHT_SET = new Set<string>(HIGHLIGHT_COLORS);
+export type TextStyleKey = 'bold' | 'italic' | 'underline';
 
 export interface MindDoc {
   format: typeof MIND_FORMAT;
@@ -68,6 +78,12 @@ function sanitizeNode(raw: unknown, seen: Set<string>): MindNode {
   if (obj.collapsed === true) node.collapsed = true;
   if (obj.done === true) node.done = true;
   if (typeof obj.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(obj.icon)) node.icon = obj.icon;
+  if (obj.bold === true) node.bold = true;
+  if (obj.italic === true) node.italic = true;
+  if (obj.underline === true) node.underline = true;
+  if (typeof obj.highlight === 'string' && HIGHLIGHT_SET.has(obj.highlight)) {
+    node.highlight = obj.highlight as HighlightColor;
+  }
   return node;
 }
 
@@ -127,7 +143,12 @@ export interface FlatNode {
   parentId: string | null;
   hasChildren: boolean;
   collapsed: boolean;
+  done?: boolean;
   icon?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  highlight?: HighlightColor;
 }
 
 export function flattenVisible(doc: MindDoc): FlatNode[] {
@@ -140,7 +161,12 @@ export function flattenVisible(doc: MindDoc): FlatNode[] {
       parentId,
       hasChildren: node.children.length > 0,
       collapsed: node.collapsed === true,
+      done: node.done,
       icon: node.icon,
+      bold: node.bold,
+      italic: node.italic,
+      underline: node.underline,
+      highlight: node.highlight,
     });
     if (node.collapsed !== true) {
       for (const c of node.children) walk(c, depth + 1, node.id);
@@ -161,7 +187,12 @@ export function flattenAll(doc: MindDoc): FlatNode[] {
       parentId,
       hasChildren: node.children.length > 0,
       collapsed: node.collapsed === true,
+      done: node.done,
       icon: node.icon,
+      bold: node.bold,
+      italic: node.italic,
+      underline: node.underline,
+      highlight: node.highlight,
     });
     for (const c of node.children) walk(c, depth + 1, node.id);
   };
@@ -191,6 +222,73 @@ export function toggleDone(doc: MindDoc, id: string): MindDoc {
   if (!node) return doc;
   if (node.done) delete node.done;
   else node.done = true;
+  return next;
+}
+
+/** 切换文字样式（加粗 / 斜体 / 下划线）：全为真则全部取消，否则全部打开 */
+export function toggleTextStyle(doc: MindDoc, ids: string[], key: TextStyleKey): MindDoc {
+  const targets = [...new Set(ids)].filter((id) => findNode(doc.root, id) !== null);
+  if (targets.length === 0) return doc;
+  const allOn = targets.every((id) => findNode(doc.root, id)?.[key] === true);
+  const next = cloneDoc(doc);
+  let changed = false;
+  for (const id of targets) {
+    const node = findNode(next.root, id);
+    if (!node) continue;
+    if (allOn) {
+      if (node[key]) {
+        delete node[key];
+        changed = true;
+      }
+    } else if (node[key] !== true) {
+      node[key] = true;
+      changed = true;
+    }
+  }
+  return changed ? next : doc;
+}
+
+/** 设置或清除节点文字高亮颜色（传 null 清除）；支持多选批量 */
+export function setHighlight(
+  doc: MindDoc,
+  ids: string[],
+  color: HighlightColor | null,
+): MindDoc {
+  const wanted = color && HIGHLIGHT_SET.has(color) ? color : null;
+  const targets = [...new Set(ids)].filter((id) => {
+    const node = findNode(doc.root, id);
+    if (!node) return false;
+    return (node.highlight ?? null) !== wanted;
+  });
+  if (targets.length === 0) return doc;
+  const next = cloneDoc(doc);
+  for (const id of targets) {
+    const node = findNode(next.root, id);
+    if (!node) continue;
+    if (wanted) node.highlight = wanted as HighlightColor;
+    else delete node.highlight;
+  }
+  return next;
+}
+
+/** 清除文字格式（加粗、斜体、下划线、划线、高亮），保留图标/文字/结构 */
+export function clearTextFormat(doc: MindDoc, ids: string[]): MindDoc {
+  const targets = [...new Set(ids)].filter((id) => {
+    const node = findNode(doc.root, id);
+    if (!node) return false;
+    return !!(node.bold || node.italic || node.underline || node.done || node.highlight);
+  });
+  if (targets.length === 0) return doc;
+  const next = cloneDoc(doc);
+  for (const id of targets) {
+    const node = findNode(next.root, id);
+    if (!node) continue;
+    delete node.bold;
+    delete node.italic;
+    delete node.underline;
+    delete node.done;
+    delete node.highlight;
+  }
   return next;
 }
 

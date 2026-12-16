@@ -1,10 +1,19 @@
 import { FileView, Menu, Notice, TFile, WorkspaceLeaf } from 'obsidian';
 import type MindPlugin from './main';
-import type { LayoutResult, MindDoc, MindNode, NodeSize } from './model';
+import type {
+  HighlightColor,
+  LayoutResult,
+  MindDoc,
+  MindNode,
+  NodeSize,
+  TextStyleKey,
+} from './model';
 import {
+  HIGHLIGHT_COLORS,
   MAX_UNDO,
   addChild,
   addSibling,
+  clearTextFormat,
   cloneDoc,
   createDoc,
   findNode,
@@ -23,7 +32,9 @@ import {
   serializeMind,
   setCollapsed,
   setDone,
+  setHighlight,
   setNodeIcon,
+  toggleTextStyle,
   MindParseError,
   subtreeIds,
   toggleCollapse,
@@ -46,6 +57,14 @@ import { joinVaultPath, sanitizeFileName } from './modals';
 export const VIEW_TYPE_MIND = 'obsidian-mind-view';
 export const MIND_EXTENSION = 'mind';
 const SAVE_DELAY = 300;
+
+const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
+  yellow: '黄色',
+  green: '绿色',
+  blue: '蓝色',
+  purple: '紫色',
+  pink: '粉色',
+};
 
 interface HelpRow {
   label: string;
@@ -144,6 +163,19 @@ export class MindFileView extends FileView {
   private nodesLayerEl!: HTMLElement;
   private outlineEl!: HTMLElement;
   private hintEl!: HTMLElement;
+  /** 选中节点的底部悬浮操作条 */
+  private nodeDockEl!: HTMLElement;
+  private dockStyleBtns!: Record<TextStyleKey, HTMLButtonElement>;
+  private dockHighlightBtns!: Record<HighlightColor, HTMLButtonElement>;
+  private dockStrikeBtn!: HTMLButtonElement;
+  private dockClearBtn!: HTMLButtonElement;
+  private dockEditBtn!: HTMLButtonElement;
+  private dockIconBtn!: HTMLButtonElement;
+  private dockAddChildBtn!: HTMLButtonElement;
+  private dockAddSiblingBtn!: HTMLButtonElement;
+  private dockIndentBtn!: HTMLButtonElement;
+  private dockOutdentBtn!: HTMLButtonElement;
+  private dockDeleteBtn!: HTMLButtonElement;
 
   private modeBtn!: HTMLButtonElement;
   private addBtn!: HTMLButtonElement;
@@ -503,6 +535,63 @@ export class MindFileView extends FileView {
     mk('zoomIn', '放大 (Cmd/Ctrl+=)', () => this.zoomBy(1.2), this.zoomDockEl);
     mk('fit', '适配视图', () => this.fitView(), this.zoomDockEl);
 
+    // 节点操作浮窗：选中/聚焦节点后悬浮在画布底部
+    this.nodeDockEl = this.bodyEl.createDiv({ cls: 'om-node-dock' });
+    this.nodeDockEl.style.display = 'none';
+    const mkDock = (
+      name: Parameters<typeof icon>[0],
+      label: string,
+      onClick: () => void,
+    ): HTMLButtonElement => {
+      const b = this.nodeDockEl.createEl('button', {
+        cls: 'om-dock-btn',
+        attr: { type: 'button', 'aria-label': label, title: label, 'aria-pressed': 'false' },
+      });
+      b.appendChild(icon(name));
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        onClick();
+      });
+      return b;
+    };
+    this.dockStyleBtns = {
+      bold: mkDock('bold', '加粗', () => this.dockToggleStyle('bold')),
+      italic: mkDock('italic', '斜体', () => this.dockToggleStyle('italic')),
+      underline: mkDock('underline', '下划线', () => this.dockToggleStyle('underline')),
+    };
+    this.dockStrikeBtn = mkDock('strikethrough', '划线', () => this.dockToggleStrike());
+    this.nodeDockEl.createDiv({ cls: 'om-dock-sep' });
+    const highlightBtns = {} as Record<HighlightColor, HTMLButtonElement>;
+    for (const color of HIGHLIGHT_COLORS) {
+      const label = `高亮：${HIGHLIGHT_LABELS[color]}`;
+      const b = this.nodeDockEl.createEl('button', {
+        cls: `om-dock-swatch om-sw-${color}`,
+        attr: { type: 'button', 'aria-label': label, title: label, 'aria-pressed': 'false' },
+      });
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.dockToggleHighlight(color);
+      });
+      highlightBtns[color] = b;
+    }
+    this.dockHighlightBtns = highlightBtns;
+    this.dockClearBtn = mkDock('eraser', '清除文字格式', () => this.dockClearFormat());
+    this.nodeDockEl.createDiv({ cls: 'om-dock-sep' });
+    this.dockEditBtn = mkDock('pencil', '编辑文字', () => this.dockEdit());
+    this.dockIconBtn = mkDock('tag', '设置图标', () => this.openIconPicker());
+    this.dockAddChildBtn = mkDock('plus', '添加子节点', () => {
+      if (this.selectedId) this.addChildAction();
+    });
+    this.dockAddSiblingBtn = mkDock('listPlus', '添加同级节点', () => {
+      if (this.selectedId) this.addSiblingAction();
+    });
+    this.nodeDockEl.createDiv({ cls: 'om-dock-sep' });
+    this.dockIndentBtn = mkDock('indent', '降级为子节点', () => this.dockRun(() => this.indentAction()));
+    this.dockOutdentBtn = mkDock('outdent', '提升一级', () => this.dockRun(() => this.outdentAction()));
+    this.dockDeleteBtn = mkDock('trash', '删除节点', () => this.dockRun(() => this.deleteAction()));
+
     // 仅用于显示加载/解析错误；正常状态下隐藏
     this.hintEl = this.contentEl.createDiv({ cls: 'om-hint' });
 
@@ -597,6 +686,122 @@ export class MindFileView extends FileView {
     this.modeBtn.setAttribute('aria-label', this.mode === 'map' ? '切换到大纲' : '切换到导图');
     this.modeBtn.empty();
     this.modeBtn.appendChild(icon(this.mode === 'map' ? 'list' : 'map'));
+    this.updateNodeDock();
+  }
+
+  /** 刷新底部节点操作条（可见性、禁用态、格式激活态） */
+  private updateNodeDock(): void {
+    if (!this.nodeDockEl) return;
+    const ids = this.selectionIds().filter((id) => findNode(this.doc.root, id) !== null);
+    const show = !this.loadError && this.loadedOnce && ids.length > 0;
+    this.nodeDockEl.style.display = show ? '' : 'none';
+    if (!show) return;
+    const primary =
+      this.selectedId && ids.includes(this.selectedId) ? this.selectedId : ids[0];
+    const sel = findNode(this.doc.root, primary);
+    const parent = findParent(this.doc.root, primary);
+    const grand = parent ? findParent(this.doc.root, parent.id) : null;
+    const isRoot = primary === this.doc.root.id;
+    const hasPrevSibling = parent
+      ? parent.children.findIndex((c) => c.id === primary) > 0
+      : false;
+    const multi = ids.length > 1;
+    const nodes = ids.map((id) => findNode(this.doc.root, id)).filter((n): n is MindNode => !!n);
+    for (const key of ['bold', 'italic', 'underline'] as TextStyleKey[]) {
+      const btn = this.dockStyleBtns[key];
+      const active = nodes.length > 0 && nodes.every((n) => n[key] === true);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    const strikeActive = nodes.length > 0 && nodes.every((n) => n.done === true);
+    this.dockStrikeBtn.classList.toggle('is-active', strikeActive);
+    this.dockStrikeBtn.setAttribute('aria-pressed', strikeActive ? 'true' : 'false');
+    const firstHl = nodes[0]?.highlight ?? null;
+    const uniformHl =
+      nodes.length > 0 && nodes.every((n) => (n.highlight ?? null) === firstHl)
+        ? firstHl
+        : null;
+    for (const color of HIGHLIGHT_COLORS) {
+      const btn = this.dockHighlightBtns[color];
+      const active = uniformHl === color;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    const anyFormat = nodes.some(
+      (n) => !!(n.bold || n.italic || n.underline || n.done || n.highlight),
+    );
+    this.dockClearBtn.disabled = !anyFormat;
+    this.dockEditBtn.disabled = !sel;
+    this.dockIconBtn.disabled = !sel;
+    this.dockAddChildBtn.disabled = !sel;
+    this.dockAddSiblingBtn.disabled = !sel || isRoot;
+    if (multi) {
+      const anyNonRoot = ids.some((id) => id !== this.doc.root.id);
+      this.dockIndentBtn.disabled = !anyNonRoot;
+      this.dockOutdentBtn.disabled = !anyNonRoot;
+      this.dockDeleteBtn.disabled = !anyNonRoot;
+    } else {
+      this.dockIndentBtn.disabled = !sel || !hasPrevSibling;
+      this.dockOutdentBtn.disabled = !sel || !grand;
+      this.dockDeleteBtn.disabled = !sel || isRoot;
+    }
+  }
+
+  private restoreDockFocus(): void {
+    const id =
+      this.selectedId && findNode(this.doc.root, this.selectedId)
+        ? this.selectedId
+        : this.selectionIds()[0] ?? null;
+    if (this.mode === 'map') this.mapAreaEl?.focus();
+    else if (id) this.focusOutlineNode(id);
+  }
+
+  private dockRun(fn: () => void): void {
+    fn();
+    this.restoreDockFocus();
+  }
+
+  private dockToggleStyle(key: TextStyleKey): void {
+    const ids = this.selectionIds();
+    if (ids.length === 0) return;
+    const next = toggleTextStyle(this.doc, ids, key);
+    if (next !== this.doc) this.commit(next);
+    this.restoreDockFocus();
+  }
+
+  private dockToggleStrike(): void {
+    const ids = this.selectionIds();
+    if (ids.length === 0) return;
+    this.toggleDoneAction(ids);
+    this.restoreDockFocus();
+  }
+
+  private dockToggleHighlight(color: HighlightColor): void {
+    const ids = this.selectionIds();
+    if (ids.length === 0) return;
+    const allSame =
+      ids.length > 0 &&
+      ids.every((id) => findNode(this.doc.root, id)?.highlight === color);
+    const next = setHighlight(this.doc, ids, allSame ? null : color);
+    if (next !== this.doc) this.commit(next);
+    this.restoreDockFocus();
+  }
+
+  private dockClearFormat(): void {
+    const ids = this.selectionIds();
+    if (ids.length === 0) return;
+    const next = clearTextFormat(this.doc, ids);
+    if (next !== this.doc) this.commit(next);
+    this.restoreDockFocus();
+  }
+
+  private dockEdit(): void {
+    const ids = this.selectionIds();
+    const id =
+      this.selectedId && ids.includes(this.selectedId) ? this.selectedId : ids[0] ?? null;
+    if (!id) return;
+    if (this.mode === 'outline') this.focusOutlineNode(id, true);
+    else this.startEdit(id);
   }
 
   private selectionIds(): string[] {
@@ -676,6 +881,10 @@ export class MindFileView extends FileView {
         hiddenCount: f.collapsed ? subtreeIds(node).size - 1 : undefined,
         done: node.done === true,
         icon: node.icon,
+        bold: node.bold,
+        italic: node.italic,
+        underline: node.underline,
+        highlight: node.highlight,
       });
       if (this.selectedIds.has(f.id)) el.addClass('is-selected');
       this.nodesLayerEl.appendChild(el);
@@ -969,6 +1178,11 @@ export class MindFileView extends FileView {
       }
 
       const text = row.createDiv({ cls: 'om-ol-text' });
+      if (f.bold) text.addClass('is-bold');
+      if (f.italic) text.addClass('is-italic');
+      if (f.underline) text.addClass('is-underline');
+      if (f.done) text.addClass('is-done');
+      if (f.highlight) text.addClass(`om-hl-${f.highlight}`);
       text.contentEditable = 'true';
       text.dataset.id = f.id;
       text.spellcheck = false;
@@ -2358,6 +2572,10 @@ export class MindFileView extends FileView {
           collapsed: false,
           done: n.done === true,
           icon: n.icon,
+          bold: n.bold,
+          italic: n.italic,
+          underline: n.underline,
+          highlight: n.highlight,
         });
         layer.appendChild(el);
         const w = el.offsetWidth;

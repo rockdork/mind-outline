@@ -310,6 +310,103 @@
   height: 28px;
 }
 
+/* 节点操作浮窗（选中/聚焦节点后悬浮在画布底部） */
+.om-node-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 31;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 32px);
+  padding: 4px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--background-secondary) 90%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.om-node-dock::-webkit-scrollbar { display: none; }
+
+button.om-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+button.om-dock-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+button.om-dock-btn.is-active {
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  color: var(--interactive-accent);
+}
+
+button.om-dock-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+.om-dock-btn svg { width: 16px; height: 16px; }
+
+.om-dock-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--background-modifier-border);
+}
+
+button.om-dock-swatch {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0 2px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+button.om-dock-swatch:hover {
+  transform: scale(1.12);
+}
+
+button.om-dock-swatch.is-active {
+  box-shadow: 0 0 0 2px var(--background-secondary), 0 0 0 4px var(--interactive-accent);
+}
+
+.om-sw-yellow { background: #ffe58a; }
+.om-sw-green { background: #b8e6c1; }
+.om-sw-blue { background: #bcd9ff; }
+.om-sw-purple { background: #dccbff; }
+.om-sw-pink { background: #ffc9de; }
+
+@media (max-width: 860px) {
+  .om-node-dock { bottom: 60px; }
+}
+
 /* ---------------- 节点 ---------------- */
 
 .om-node {
@@ -393,12 +490,50 @@
   height: 20px;
 }
 
+.om-node.is-bold .om-node-text {
+  font-weight: 700;
+}
+
+.om-node.is-italic .om-node-text {
+  font-style: italic;
+}
+
+.om-node.is-underline .om-node-text {
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1.2px;
+}
+
 /* 划掉（删除线）：文字加中划线并降低存在感 */
 .om-node.is-done .om-node-text {
-  text-decoration: line-through;
+  text-decoration-line: line-through;
   text-decoration-thickness: 1.5px;
   color: var(--text-faint);
   font-weight: 400;
+}
+
+.om-node.is-done.is-underline .om-node-text {
+  text-decoration-line: underline line-through;
+}
+
+/* 文字高亮配色（节点 / 大纲共用） */
+.om-node-text.om-hl-yellow,
+.om-ol-text.om-hl-yellow { background: #ffe58a; color: #332a00; }
+.om-node-text.om-hl-green,
+.om-ol-text.om-hl-green { background: #b8e6c1; color: #143b20; }
+.om-node-text.om-hl-blue,
+.om-ol-text.om-hl-blue { background: #bcd9ff; color: #122f4f; }
+.om-node-text.om-hl-purple,
+.om-ol-text.om-hl-purple { background: #dccbff; color: #2d1c4f; }
+.om-node-text.om-hl-pink,
+.om-ol-text.om-hl-pink { background: #ffc9de; color: #4a172c; }
+.om-node-text[class*="om-hl-"],
+.om-ol-text[class*="om-hl-"] {
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 .om-node.is-root .om-node-body {
@@ -674,6 +809,18 @@
   content: '空节点';
   color: var(--text-faint);
 }
+
+.om-ol-text.is-bold { font-weight: 700; }
+.om-ol-text.is-italic { font-style: italic; }
+.om-ol-text.is-underline {
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+.om-ol-text.is-done {
+  text-decoration-line: line-through;
+  color: var(--text-faint);
+}
+.om-ol-text.is-done.is-underline { text-decoration-line: underline line-through; }
 
 .om-ol-text:focus {
   background: transparent;

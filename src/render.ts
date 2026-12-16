@@ -98,6 +98,10 @@ export interface NodeElParams {
   done?: boolean;
   /** 前置图标 id */
   icon?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  highlight?: string;
 }
 
 export function createNodeEl(p: NodeElParams): HTMLElement {
@@ -124,6 +128,10 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   const isEmpty = p.text.trim().length === 0;
   if (isEmpty) node.classList.add('is-empty');
   if (p.done) node.classList.add('is-done');
+  if (p.bold) node.classList.add('is-bold');
+  if (p.italic) node.classList.add('is-italic');
+  if (p.underline) node.classList.add('is-underline');
+  if (p.highlight) span.classList.add(`om-hl-${p.highlight}`);
   span.textContent = isEmpty ? '空白' : p.text;
   const reserve = hasIcon ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
   span.style.maxWidth = `${TEXT_MAX_WIDTH - reserve}px`;
@@ -282,6 +290,14 @@ function escapeXml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const EXPORT_HIGHLIGHTS: Record<string, { bg: string; text: string }> = {
+  yellow: { bg: '#ffe58a', text: '#332a00' },
+  green: { bg: '#b8e6c1', text: '#143b20' },
+  blue: { bg: '#bcd9ff', text: '#122f4f' },
+  purple: { bg: '#dccbff', text: '#2d1c4f' },
+  pink: { bg: '#ffc9de', text: '#4a172c' },
+};
+
 export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: ExportTheme, pad = 24): string {
   const w = Math.ceil(layout.width + pad * 2);
   const h = Math.ceil(layout.height + pad * 2);
@@ -337,15 +353,34 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     }
     const textLeft = box.x + PAD_X + iconReserve;
     const textWidth = Math.max(10, box.width - PAD_X * 2 - iconReserve);
-    const lines = wrapTextLines(text, textWidth, `${fontSize}px ${EXPORT_FAMILY}`);
+    const isBold = node?.bold === true;
+    const isItalic = node?.italic === true;
+    const isUnderline = node?.underline === true;
+    const isDone = node?.done === true;
+    const weight = isBold ? 700 : isRoot ? 600 : 400;
+    const font = `${isItalic ? 'italic ' : ''}${weight} ${fontSize}px ${EXPORT_FAMILY}`;
+    const lines = wrapTextLines(text, textWidth, font);
     const lineH = fontSize * LINE_HEIGHT;
     const totalH = lines.length * lineH;
-    const isDone = node?.done === true;
     const startY = box.y + box.height / 2 - totalH / 2 + lineH / 2;
     const cx = textLeft + textWidth / 2;
+    const hl = node?.highlight ? EXPORT_HIGHLIGHTS[node.highlight] : null;
+    if (hl) {
+      lines.forEach((line, i) => {
+        const lw = Math.max(6, measureTextWidth(line === '' ? ' ' : line, font));
+        const y = startY + i * lineH - lineH / 2;
+        parts.push(
+          `<rect x="${(cx - lw / 2 - 3).toFixed(2)}" y="${y.toFixed(2)}" width="${(lw + 6).toFixed(2)}" height="${lineH.toFixed(2)}" rx="4" fill="${hl.bg}"/>`,
+        );
+      });
+    }
+    const deco = [isUnderline ? 'underline' : '', isDone ? 'line-through' : '']
+      .filter(Boolean)
+      .join(' ');
+    const textFill = hl ? hl.text : textColor;
     parts.push(
-      `<text x="${cx}" y="${startY}" fill="${textColor}" font-size="${fontSize}" text-anchor="middle" dominant-baseline="central"${
-        isDone ? ' text-decoration="line-through"' : ''
+      `<text x="${cx}" y="${startY}" fill="${textFill}" font-size="${fontSize}" font-weight="${weight}" font-style="${isItalic ? 'italic' : 'normal'}" text-anchor="middle" dominant-baseline="central"${
+        deco ? ` text-decoration="${deco}"` : ''
       }${isDone ? ' opacity="0.6"' : ''}>`,
     );
     lines.forEach((line, i) => {

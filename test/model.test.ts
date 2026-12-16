@@ -20,6 +20,9 @@ import {
   toggleDone,
   setDone,
   setNodeIcon,
+  toggleTextStyle,
+  setHighlight,
+  clearTextFormat,
   toggleCollapse,
   flattenVisible,
   flattenAll,
@@ -171,6 +174,68 @@ test('节点图标：设置 / 批量 / 清除 / 往返保留 / 解析忽略非�
     JSON.stringify({ root: { text: '根', icon: 'Bad Icon!', children: [] } }),
   ).doc;
   assert.equal(bad.root.icon, undefined);
+});
+
+test('文字样式：加粗/斜体/下划线切换，多选与往返保留', () => {
+  const { doc, a, b } = seed();
+  const bold = toggleTextStyle(doc, [a, b], 'bold');
+  assert.equal(findNode(bold.root, a)?.bold, true);
+  assert.equal(findNode(bold.root, b)?.bold, true);
+  // 全部已加粗 → 再切一次全部取消
+  const unbold = toggleTextStyle(bold, [a, b], 'bold');
+  assert.equal(findNode(unbold.root, a)?.bold, undefined);
+  // 部分已加粗 → 全部打开
+  const partial = toggleTextStyle(bold, [a, b], 'bold');
+  const onlyA = toggleTextStyle(bold, [a], 'bold');
+  assert.equal(findNode(onlyA.root, a)?.bold, undefined);
+  assert.equal(findNode(onlyA.root, b)?.bold, true);
+  const mixed = toggleTextStyle(onlyA, [a, b], 'bold');
+  assert.equal(findNode(mixed.root, a)?.bold, true);
+  const round = parseMind(serializeMind(toggleTextStyle(mixed, [a], 'italic'))).doc;
+  assert.equal(findNode(round.root, a)?.italic, true);
+  assert.equal(findNode(round.root, a)?.bold, true);
+  void partial;
+});
+
+test('高亮颜色：设置、切换清除、非法值忽略、往返保留', () => {
+  const { doc, a, b } = seed();
+  const hl = setHighlight(doc, [a, b], 'yellow');
+  assert.equal(findNode(hl.root, a)?.highlight, 'yellow');
+  assert.equal(findNode(hl.root, b)?.highlight, 'yellow');
+  const switched = setHighlight(hl, [a], 'blue');
+  assert.equal(findNode(switched.root, a)?.highlight, 'blue');
+  assert.equal(findNode(switched.root, b)?.highlight, 'yellow');
+  const cleared = setHighlight(switched, [a], null);
+  assert.equal(findNode(cleared.root, a)?.highlight, undefined);
+  const bad = setHighlight(doc, [a], 'neon' as never);
+  assert.equal(findNode(bad.root, a)?.highlight, undefined);
+  assert.equal(bad, doc);
+  const round = parseMind(serializeMind(hl)).doc;
+  assert.equal(findNode(round.root, a)?.highlight, 'yellow');
+  const ignored = parseMind(
+    JSON.stringify({ root: { text: '根', highlight: 'neon', children: [] } }),
+  ).doc;
+  assert.equal(ignored.root.highlight, undefined);
+});
+
+test('清除文字格式：清 bold/italic/underline/done/highlight，保留图标/文字/结构', () => {
+  const { doc, a } = seed();
+  let d = toggleTextStyle(doc, [a], 'bold');
+  d = toggleTextStyle(d, [a], 'underline');
+  d = setDone(d, [a], true);
+  d = setHighlight(d, [a], 'green');
+  d = setNodeIcon(d, [a], 'star-red');
+  const cleared = clearTextFormat(d, [a]);
+  const n = findNode(cleared.root, a)!;
+  assert.equal(n.bold, undefined);
+  assert.equal(n.italic, undefined);
+  assert.equal(n.underline, undefined);
+  assert.equal(n.done, undefined);
+  assert.equal(n.highlight, undefined);
+  assert.equal(n.icon, 'star-red');
+  assert.equal(n.text, 'A');
+  assert.equal(n.children.length, 2);
+  assert.equal(clearTextFormat(cleared, [a]), cleared, '无格式时返回同一引用');
 });
 
 test('删除线：序列化后能往返保留', () => {
