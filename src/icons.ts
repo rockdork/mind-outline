@@ -27,6 +27,10 @@ const ICON_PATHS = {
   corners: '<path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M20 9V5a1 1 0 0 0-1-1h-4"/><path d="M4 15v4a1 1 0 0 0 1 1h4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/>',
   zoomIn: '<circle cx="11" cy="11" r="7.5"/><path d="M20.5 20.5 16.2 16.2"/><path d="M11 7.8v6.4"/><path d="M7.8 11h6.4"/>',
   zoomOut: '<circle cx="11" cy="11" r="7.5"/><path d="M20.5 20.5 16.2 16.2"/><path d="M7.8 11h6.4"/>',
+  checkCircle:
+    '<circle cx="12" cy="12" r="9"/><path d="m8 12 2.7 2.7L16 9"/>',
+  moreHorizontal:
+    '<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
   bold: '<path d="M6 4h8a4 4 0 0 1 0 8H6z"/><path d="M6 12h9a4 4 0 0 1 0 8H6z"/>',
   italic: '<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>',
   underline: '<path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" x2="20" y1="20" y2="20"/>',

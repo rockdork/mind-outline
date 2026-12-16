@@ -186,17 +186,16 @@ export class MindFileView extends FileView {
   private hintEl!: HTMLElement;
   /** 选中节点的底部悬浮操作条 */
   private nodeDockEl!: HTMLElement;
+  private stylePanelEl!: HTMLElement;
+  private dockStyleToggleBtn!: HTMLButtonElement;
   private dockStyleBtns!: Record<TextStyleKey, HTMLButtonElement>;
   private dockHighlightBtns!: Record<HighlightColor, HTMLButtonElement>;
   private dockStrikeBtn!: HTMLButtonElement;
   private dockClearBtn!: HTMLButtonElement;
-  private dockEditBtn!: HTMLButtonElement;
   private dockIconBtn!: HTMLButtonElement;
   private dockAddChildBtn!: HTMLButtonElement;
   private dockAddSiblingBtn!: HTMLButtonElement;
-  private dockIndentBtn!: HTMLButtonElement;
-  private dockOutdentBtn!: HTMLButtonElement;
-  private dockDeleteBtn!: HTMLButtonElement;
+  private dockMoreBtn!: HTMLButtonElement;
 
   private modeBtn!: HTMLButtonElement;
   private addBtn!: HTMLButtonElement;
@@ -231,10 +230,16 @@ export class MindFileView extends FileView {
     this.contentEl.addEventListener(
       'pointerdown',
       (e) => {
-        if (!this.isStructurePanelOpen()) return;
         const t = e.target as HTMLElement;
-        if (t.closest('.om-structure-panel') || t.closest('.om-structure-btn')) return;
-        this.closeStructurePanel();
+        if (this.isStylePanelOpen()) {
+          if (!t.closest('.om-style-panel') && !t.closest('.om-dock-style-btn')) {
+            this.closeStylePanel();
+          }
+        }
+        if (this.isStructurePanelOpen()) {
+          if (t.closest('.om-structure-panel') || t.closest('.om-structure-btn')) return;
+          this.closeStructurePanel();
+        }
       },
       true,
     );
@@ -628,16 +633,66 @@ export class MindFileView extends FileView {
       this.edgeOptionBtns[opt.style] = b;
     }
 
-    // 节点操作浮窗：选中/聚焦节点后悬浮在画布底部
+    // 节点操作浮窗：紧凑胶囊（A 样式 / 完成 / 加子节点 / 加同级 / 图标 / 更多）
     this.nodeDockEl = this.bodyEl.createDiv({ cls: 'om-node-dock' });
     this.nodeDockEl.style.display = 'none';
     const mkDock = (
       name: Parameters<typeof icon>[0],
       label: string,
-      onClick: () => void,
+      onClick: (ev: MouseEvent) => void,
     ): HTMLButtonElement => {
       const b = this.nodeDockEl.createEl('button', {
         cls: 'om-dock-btn',
+        attr: { type: 'button', 'aria-label': label, title: label, 'aria-pressed': 'false' },
+      });
+      b.appendChild(icon(name));
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        onClick(ev);
+      });
+      return b;
+    };
+    this.dockStyleToggleBtn = this.nodeDockEl.createEl('button', {
+      cls: 'om-dock-btn om-dock-style-btn',
+      text: 'A',
+      attr: {
+        type: 'button',
+        title: '文字样式',
+        'aria-label': '文字样式',
+        'aria-expanded': 'false',
+        'aria-pressed': 'false',
+      },
+    });
+    this.dockStyleToggleBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.toggleStylePanel();
+    });
+    this.dockStrikeBtn = mkDock('checkCircle', '划线 / 取消划线', () => this.dockToggleStrike());
+    this.dockAddChildBtn = mkDock('plus', '添加子节点', () => {
+      if (this.selectedId) this.addChildAction();
+    });
+    this.dockAddSiblingBtn = mkDock('listPlus', '添加同级节点', () => {
+      if (this.selectedId) this.addSiblingAction();
+    });
+    this.dockIconBtn = mkDock('tag', '设置图标', () => this.openIconPicker());
+    this.dockMoreBtn = mkDock('moreHorizontal', '更多操作', (ev) => this.openDockMoreMenu(ev));
+
+    // 文字样式二级浮层：B / I / U / 清除格式 + 5 色高亮
+    this.stylePanelEl = this.bodyEl.createDiv({
+      cls: 'om-style-panel',
+      attr: { role: 'dialog', 'aria-label': '文字样式' },
+    });
+    this.stylePanelEl.style.display = 'none';
+    const styleRow = this.stylePanelEl.createDiv({ cls: 'om-style-row' });
+    const mkStyleBtn = (
+      name: Parameters<typeof icon>[0],
+      label: string,
+      onClick: () => void,
+    ): HTMLButtonElement => {
+      const b = styleRow.createEl('button', {
+        cls: 'om-dock-btn om-style-btn',
         attr: { type: 'button', 'aria-label': label, title: label, 'aria-pressed': 'false' },
       });
       b.appendChild(icon(name));
@@ -649,16 +704,17 @@ export class MindFileView extends FileView {
       return b;
     };
     this.dockStyleBtns = {
-      bold: mkDock('bold', '加粗', () => this.dockToggleStyle('bold')),
-      italic: mkDock('italic', '斜体', () => this.dockToggleStyle('italic')),
-      underline: mkDock('underline', '下划线', () => this.dockToggleStyle('underline')),
+      bold: mkStyleBtn('bold', '加粗', () => this.dockToggleStyle('bold')),
+      italic: mkStyleBtn('italic', '斜体', () => this.dockToggleStyle('italic')),
+      underline: mkStyleBtn('underline', '下划线', () => this.dockToggleStyle('underline')),
     };
-    this.dockStrikeBtn = mkDock('strikethrough', '划线', () => this.dockToggleStrike());
-    this.nodeDockEl.createDiv({ cls: 'om-dock-sep' });
+    styleRow.createDiv({ cls: 'om-dock-sep' });
+    this.dockClearBtn = mkStyleBtn('eraser', '清除文字格式', () => this.dockClearFormat());
+    const swatchRow = this.stylePanelEl.createDiv({ cls: 'om-style-row om-style-swatches' });
     const highlightBtns = {} as Record<HighlightColor, HTMLButtonElement>;
     for (const color of HIGHLIGHT_COLORS) {
       const label = `高亮：${HIGHLIGHT_LABELS[color]}`;
-      const b = this.nodeDockEl.createEl('button', {
+      const b = swatchRow.createEl('button', {
         cls: `om-dock-swatch om-sw-${color}`,
         attr: { type: 'button', 'aria-label': label, title: label, 'aria-pressed': 'false' },
       });
@@ -670,20 +726,6 @@ export class MindFileView extends FileView {
       highlightBtns[color] = b;
     }
     this.dockHighlightBtns = highlightBtns;
-    this.dockClearBtn = mkDock('eraser', '清除文字格式', () => this.dockClearFormat());
-    this.nodeDockEl.createDiv({ cls: 'om-dock-sep' });
-    this.dockEditBtn = mkDock('pencil', '编辑文字', () => this.dockEdit());
-    this.dockIconBtn = mkDock('tag', '设置图标', () => this.openIconPicker());
-    this.dockAddChildBtn = mkDock('plus', '添加子节点', () => {
-      if (this.selectedId) this.addChildAction();
-    });
-    this.dockAddSiblingBtn = mkDock('listPlus', '添加同级节点', () => {
-      if (this.selectedId) this.addSiblingAction();
-    });
-    this.nodeDockEl.createDiv({ cls: 'om-dock-sep' });
-    this.dockIndentBtn = mkDock('indent', '降级为子节点', () => this.dockRun(() => this.indentAction()));
-    this.dockOutdentBtn = mkDock('outdent', '提升一级', () => this.dockRun(() => this.outdentAction()));
-    this.dockDeleteBtn = mkDock('trash', '删除节点', () => this.dockRun(() => this.deleteAction()));
 
     // 仅用于显示加载/解析错误；正常状态下隐藏
     this.hintEl = this.contentEl.createDiv({ cls: 'om-hint' });
@@ -870,33 +912,31 @@ export class MindFileView extends FileView {
     this.updateStructurePanel();
   }
 
-  /** 刷新底部节点操作条（可见性、禁用态、格式激活态） */
+  /** 刷新底部紧凑节点操作条与文字样式浮层 */
   private updateNodeDock(): void {
     if (!this.nodeDockEl) return;
     const ids = this.selectionIds().filter((id) => findNode(this.doc.root, id) !== null);
     const show = !this.loadError && this.loadedOnce && ids.length > 0;
     this.nodeDockEl.style.display = show ? '' : 'none';
-    if (!show) return;
+    if (!show) {
+      this.closeStylePanel();
+      if (this.stylePanelEl) this.stylePanelEl.style.display = 'none';
+      return;
+    }
     const primary =
       this.selectedId && ids.includes(this.selectedId) ? this.selectedId : ids[0];
     const sel = findNode(this.doc.root, primary);
-    const parent = findParent(this.doc.root, primary);
-    const grand = parent ? findParent(this.doc.root, parent.id) : null;
     const isRoot = primary === this.doc.root.id;
-    const hasPrevSibling = parent
-      ? parent.children.findIndex((c) => c.id === primary) > 0
-      : false;
-    const multi = ids.length > 1;
     const nodes = ids.map((id) => findNode(this.doc.root, id)).filter((n): n is MindNode => !!n);
+    const strikeActive = nodes.length > 0 && nodes.every((n) => n.done === true);
+    this.dockStrikeBtn.classList.toggle('is-active', strikeActive);
+    this.dockStrikeBtn.setAttribute('aria-pressed', strikeActive ? 'true' : 'false');
     for (const key of ['bold', 'italic', 'underline'] as TextStyleKey[]) {
       const btn = this.dockStyleBtns[key];
       const active = nodes.length > 0 && nodes.every((n) => n[key] === true);
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
-    const strikeActive = nodes.length > 0 && nodes.every((n) => n.done === true);
-    this.dockStrikeBtn.classList.toggle('is-active', strikeActive);
-    this.dockStrikeBtn.setAttribute('aria-pressed', strikeActive ? 'true' : 'false');
     const firstHl = nodes[0]?.highlight ?? null;
     const uniformHl =
       nodes.length > 0 && nodes.every((n) => (n.highlight ?? null) === firstHl)
@@ -912,20 +952,98 @@ export class MindFileView extends FileView {
       (n) => !!(n.bold || n.italic || n.underline || n.done || n.highlight),
     );
     this.dockClearBtn.disabled = !anyFormat;
-    this.dockEditBtn.disabled = !sel;
+    this.dockStyleToggleBtn.classList.toggle('has-format', anyFormat);
+    this.dockStyleToggleBtn.disabled = !sel;
     this.dockIconBtn.disabled = !sel;
     this.dockAddChildBtn.disabled = !sel;
     this.dockAddSiblingBtn.disabled = !sel || isRoot;
-    if (multi) {
-      const anyNonRoot = ids.some((id) => id !== this.doc.root.id);
-      this.dockIndentBtn.disabled = !anyNonRoot;
-      this.dockOutdentBtn.disabled = !anyNonRoot;
-      this.dockDeleteBtn.disabled = !anyNonRoot;
-    } else {
-      this.dockIndentBtn.disabled = !sel || !hasPrevSibling;
-      this.dockOutdentBtn.disabled = !sel || !grand;
-      this.dockDeleteBtn.disabled = !sel || isRoot;
+    this.dockMoreBtn.disabled = !sel;
+    this.dockStyleToggleBtn.classList.toggle('is-active', this.isStylePanelOpen());
+    this.dockStyleToggleBtn.setAttribute('aria-pressed', this.isStylePanelOpen() ? 'true' : 'false');
+    if (!sel) this.closeStylePanel();
+  }
+
+  private isStylePanelOpen(): boolean {
+    return !!this.stylePanelEl && this.stylePanelEl.style.display !== 'none';
+  }
+
+  private toggleStylePanel(): void {
+    if (this.isStylePanelOpen()) this.closeStylePanel();
+    else this.openStylePanel();
+  }
+
+  private openStylePanel(): void {
+    if (this.nodeDockEl.style.display === 'none') return;
+    this.stylePanelEl.style.display = '';
+    this.dockStyleToggleBtn.classList.add('is-active');
+    this.dockStyleToggleBtn.setAttribute('aria-expanded', 'true');
+    this.dockStyleToggleBtn.setAttribute('aria-pressed', 'true');
+  }
+
+  private closeStylePanel(): void {
+    if (!this.stylePanelEl) return;
+    this.stylePanelEl.style.display = 'none';
+    this.dockStyleToggleBtn?.classList.remove('is-active');
+    this.dockStyleToggleBtn?.setAttribute('aria-expanded', 'false');
+    this.dockStyleToggleBtn?.setAttribute('aria-pressed', 'false');
+  }
+
+  /** 更多操作菜单：编辑文字 / 折叠 / 升降级 / 删除 */
+  private openDockMoreMenu(ev: MouseEvent): void {
+    const ids = this.selectionIds();
+    if (ids.length === 0) return;
+    const primary =
+      this.selectedId && ids.includes(this.selectedId) ? this.selectedId : ids[0];
+    const node = findNode(this.doc.root, primary);
+    if (!node) return;
+    const parent = findParent(this.doc.root, primary);
+    const grand = parent ? findParent(this.doc.root, parent.id) : null;
+    const isRoot = primary === this.doc.root.id;
+    const multi = ids.length > 1;
+    const anyNonRoot = ids.some((id) => id !== this.doc.root.id);
+    const hasPrevSibling = parent
+      ? parent.children.findIndex((c) => c.id === primary) > 0
+      : false;
+    const menu = new Menu();
+    menu.addItem((item) =>
+      item
+        .setTitle('编辑文字')
+        .setIcon('pencil')
+        .onClick(() => this.dockEdit()),
+    );
+    menu.addSeparator();
+    if (!multi && node.children.length > 0) {
+      menu.addItem((item) =>
+        item
+          .setTitle(node.collapsed ? '展开子节点' : '折叠子节点')
+          .setIcon(node.collapsed ? 'chevrons-down-up' : 'chevrons-up-down')
+          .onClick(() => this.dockRun(() => this.collapseAction(primary))),
+      );
+      menu.addSeparator();
     }
+    menu.addItem((item) =>
+      item
+        .setTitle('降级为子节点')
+        .setIcon('indent')
+        .setDisabled(multi ? !anyNonRoot : !hasPrevSibling)
+        .onClick(() => this.dockRun(() => this.indentAction())),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle('提升一级')
+        .setIcon('outdent')
+        .setDisabled(multi ? !anyNonRoot : !grand)
+        .onClick(() => this.dockRun(() => this.outdentAction())),
+    );
+    menu.addSeparator();
+    menu.addItem((item) =>
+      item
+        .setTitle(multi ? `删除 ${ids.filter((id) => id !== this.doc.root.id).length} 个节点` : '删除节点')
+        .setIcon('trash')
+        .setDisabled(multi ? !anyNonRoot : isRoot)
+        .onClick(() => this.dockRun(() => this.deleteAction())),
+    );
+    menu.showAtMouseEvent(ev);
   }
 
   private restoreDockFocus(): void {
@@ -1005,6 +1123,7 @@ export class MindFileView extends FileView {
 
   private renderCurrent(): void {
     if (this.loadError || this.mode !== 'map') this.closeStructurePanel();
+    if (this.loadError) this.closeStylePanel();
     this.updateToolbar();
     if (this.loadError) {
       this.mapAreaEl.style.display = 'none';
@@ -2221,9 +2340,21 @@ export class MindFileView extends FileView {
 
   private onViewKeydown(e: KeyboardEvent): void {
     if (!this.mapAreaEl) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      if (this.isStylePanelOpen()) {
+        e.preventDefault();
+        this.closeStylePanel();
+        return;
+      }
+      if (this.mode === 'map' && this.isStructurePanelOpen()) {
+        e.preventDefault();
+        this.closeStructurePanel();
+        return;
+      }
+    }
     if (this.mode !== 'map') return;
     if (this.editingId) return;
-    if (e.isComposing || e.keyCode === 229) return;
     const t = e.target as HTMLElement | null;
     if (t && t.closest('input, textarea, select, [contenteditable="true"]')) return;
     this.onMapKeydown(e);

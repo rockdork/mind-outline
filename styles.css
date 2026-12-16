@@ -388,6 +388,78 @@
   color: var(--om-text);
 }
 
+/* 节点文字样式二级浮层（由底部 A 按钮展开） */
+.om-style-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  z-index: 34;
+  min-width: 206px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  border: 1px solid var(--om-dock-border);
+  background: var(--om-dock-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: var(--om-dock-shadow);
+  animation: om-pop-in 0.14s ease-out;
+}
+
+.om-style-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.om-style-row + .om-style-row {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--om-border);
+}
+
+.om-style-swatches {
+  gap: 4px;
+}
+
+.om-style-panel .om-dock-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.om-style-panel .om-dock-swatch {
+  width: 17px;
+  height: 17px;
+  margin: 0 3px;
+}
+
+button.om-dock-style-btn {
+  position: relative;
+  font-family: var(--font-text, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+button.om-dock-style-btn.has-format::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--om-accent);
+}
+
+@media (max-width: 860px) {
+  .om-style-panel {
+    bottom: 106px;
+  }
+}
+
 /* 结构 / 分支线选择浮层 */
 .om-structure-panel {
   position: absolute;
