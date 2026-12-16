@@ -746,9 +746,19 @@ export class MindFileView extends FileView {
 
     this.outlineEl.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest('.om-ol-toggle')) {
+      if (t.closest('.om-ol-caret')) {
         const row = t.closest('.om-ol-row') as HTMLElement | null;
         if (row?.dataset.id) this.collapseAction(row.dataset.id);
+        return;
+      }
+      if (t.closest('.om-ol-bullet')) {
+        const row = t.closest('.om-ol-row') as HTMLElement | null;
+        const id = row?.dataset.id;
+        if (!id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.setSelected(id);
+        this.showNodeMenu(e as MouseEvent, id);
       }
     });
     this.outlineEl.addEventListener('input', (e) => this.onOutlineInput(e));
@@ -1345,13 +1355,19 @@ export class MindFileView extends FileView {
     for (const f of rows) {
       const row = this.outlineEl.createDiv({ cls: 'om-ol-row' });
       row.dataset.id = f.id;
-      row.style.paddingLeft = `${12 + f.depth * 20}px`;
+      row.style.paddingLeft = `${8 + f.depth * 22}px`;
       if (this.selectedIds.has(f.id)) row.addClass('is-selected');
 
+      // 祖先列竖线（每层一条，与祖先圆点中心对齐）
+      for (let a = 0; a < f.depth; a += 1) {
+        const guide = row.createDiv({ cls: 'om-ol-guide' });
+        guide.style.left = `${37 + a * 22}px`;
+      }
+
       if (f.hasChildren) {
-        const t = row.createEl('button', {
-          cls: f.collapsed ? 'om-ol-toggle is-collapsed' : 'om-ol-toggle is-expanded',
-          attr: { type: 'button', 'aria-label': f.collapsed ? '展开' : '折叠' },
+        const caret = row.createEl('button', {
+          cls: `om-ol-caret${f.collapsed ? ' is-collapsed' : ' is-expanded'}`,
+          attr: { type: 'button', 'aria-label': f.collapsed ? '展开' : '折叠', title: f.collapsed ? '展开' : '折叠' },
         });
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         g.setAttribute('viewBox', '0 0 24 24');
@@ -1359,14 +1375,21 @@ export class MindFileView extends FileView {
         path.setAttribute('d', 'M9 6l6 6-6 6');
         path.setAttribute('fill', 'none');
         path.setAttribute('stroke', 'currentColor');
-        path.setAttribute('stroke-width', '1.8');
+        path.setAttribute('stroke-width', '2');
         path.setAttribute('stroke-linecap', 'round');
         path.setAttribute('stroke-linejoin', 'round');
         g.appendChild(path);
-        t.appendChild(g);
+        caret.appendChild(g);
       } else {
-        row.createDiv({ cls: 'om-ol-dot' });
+        row.createSpan({ cls: 'om-ol-caret-slot' });
       }
+
+      // 可点击圆点：点击打开该节点操作菜单
+      const bullet = row.createEl('button', {
+        cls: 'om-ol-bullet',
+        attr: { type: 'button', title: '点击：更多操作', 'aria-label': '更多操作' },
+      });
+      bullet.createSpan({ cls: 'om-ol-bullet-dot' });
 
       if (f.icon) {
         const iconSvg = createNodeIconElement(f.icon);
@@ -2100,7 +2123,12 @@ export class MindFileView extends FileView {
         .onClick(() => this.deleteAction()),
     );
 
-    menu.showAtMouseEvent(e);
+    if (e.clientX || e.clientY) {
+      menu.showAtMouseEvent(e);
+    } else {
+      const r = (e.target as HTMLElement).getBoundingClientRect();
+      menu.showAtPosition({ x: r.left, y: r.bottom + 4 });
+    }
   }
 
   private toggleDoneAction(ids: string[]): void {

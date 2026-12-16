@@ -31,6 +31,9 @@
   --om-dock-border: rgba(214, 221, 235, 0.9);
   --om-dock-shadow: 0 10px 30px rgba(25, 38, 72, 0.14), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
   --om-row-hover: rgba(91, 108, 245, 0.07);
+  --om-guide: #e2e6ef;
+  --om-bullet: #2b3240;
+  --om-bullet-hover: rgba(31, 38, 55, 0.08);
 
   --om-export-bg: #f5f6fa;
   --om-export-edge: #9faac0;
@@ -78,6 +81,9 @@
   --om-dock-border: rgba(64, 71, 92, 0.85);
   --om-dock-shadow: 0 12px 34px rgba(0, 0, 0, 0.46), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
   --om-row-hover: rgba(140, 155, 255, 0.09);
+  --om-guide: #2c3342;
+  --om-bullet: #c3cbdc;
+  --om-bullet-hover: rgba(210, 220, 240, 0.12);
 
   --om-export-bg: #14161d;
   --om-export-edge: #5c677d;
@@ -865,7 +871,7 @@ button.om-dock-swatch.is-active {
   align-items: center;
   justify-content: center;
   width: 16px;
-  height: 22px;
+  height: 24px;
 }
 
 .om-node.is-bold .om-node-text {
@@ -1080,7 +1086,7 @@ button.om-dock-swatch.is-active {
   position: absolute;
   inset: 0;
   overflow: auto;
-  padding: 14px 12px 78px;
+  padding: 12px 10px 78px;
   background: var(--om-bg);
   outline: none;
   scrollbar-width: thin;
@@ -1090,8 +1096,8 @@ button.om-dock-swatch.is-active {
 .om-ol-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 3px 10px;
+  gap: 2px;
+  padding: 2px 10px 2px 0;
   border-radius: 8px;
   position: relative;
   transition: background 0.12s ease;
@@ -1111,13 +1117,23 @@ button.om-dock-swatch.is-active {
   background: var(--om-row-hover);
 }
 
-/* 用元素+类压过 Obsidian 全局 button 的浅色方块样式 */
-.om-ol-row button.om-ol-toggle {
-  flex: 0 0 auto;
+/* 大纲缩进竖线：每层祖先一条，贯穿该祖先的子树行；与祖先圆点中心对齐 */
+.om-ol-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--om-guide);
+  pointer-events: none;
+}
+
+/* 折叠箭头：展开态仅悬浮/聚焦该行出现；收起态常显 */
+.om-ol-row button.om-ol-caret {
+  flex: 0 0 16px;
   width: 16px;
-  height: 22px;
+  height: 24px;
+  margin: 0;
   padding: 0;
-  margin-top: 1px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1126,93 +1142,105 @@ button.om-dock-swatch.is-active {
   background: transparent;
   box-shadow: none;
   color: var(--om-text-muted);
-  opacity: 0.65;
   cursor: pointer;
-  transition: opacity 0.12s ease, color 0.12s ease;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
 }
 
-.om-ol-row button.om-ol-toggle:hover {
-  background: transparent;
-  box-shadow: none;
-  color: var(--om-accent);
+.om-ol-row:hover button.om-ol-caret,
+.om-ol-row:focus-within button.om-ol-caret,
+.om-ol-row button.om-ol-caret.is-collapsed {
   opacity: 1;
-}
-
-/* 展开态：平时显示小圆点占位（同叶子节点标记），鼠标悬浮该行才切换成箭头；收起态常显箭头 */
-.om-ol-row button.om-ol-toggle.is-expanded {
   visibility: visible;
+}
+
+.om-ol-row button.om-ol-caret:hover {
+  color: var(--om-accent);
+  background: var(--om-row-hover);
+  box-shadow: none;
+}
+
+.om-ol-row button.om-ol-caret.is-collapsed {
   color: var(--om-text-muted);
-  opacity: 0.5;
 }
 
-.om-ol-row button.om-ol-toggle.is-expanded::before {
-  content: '';
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.om-ol-row button.om-ol-toggle.is-expanded svg {
-  display: none;
-}
-
-.om-ol-row:hover button.om-ol-toggle.is-expanded {
-  opacity: 1;
+.om-ol-row:hover button.om-ol-caret.is-collapsed {
   color: var(--om-accent);
 }
 
-.om-ol-row:hover button.om-ol-toggle.is-expanded::before {
-  display: none;
-}
-
-.om-ol-row:hover button.om-ol-toggle.is-expanded svg {
-  display: block;
-}
-
-.om-ol-row button.om-ol-toggle.is-collapsed {
-  opacity: 1;
-  color: var(--om-accent);
-}
-
-.om-ol-toggle svg {
+.om-ol-caret svg {
   width: 12px;
   height: 12px;
   transform: rotate(90deg);
+  transition: transform 0.14s ease;
 }
 
-.om-ol-toggle.is-collapsed svg {
+.om-ol-caret.is-collapsed svg {
   transform: rotate(0deg);
 }
 
-.om-ol-dot {
-  flex: 0 0 auto;
+.om-ol-caret-slot {
+  flex: 0 0 16px;
   width: 16px;
-  height: 22px;
-  position: relative;
+  height: 24px;
 }
 
-.om-ol-dot::before {
-  content: '';
-  position: absolute;
-  left: 6px;
-  top: 9px;
-  width: 4px;
-  height: 4px;
+/* 可点击圆点：点击打开节点更多操作菜单 */
+.om-ol-row button.om-ol-bullet {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
   border-radius: 50%;
-  background: var(--om-node-border-hover);
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
   transition: background 0.12s ease;
 }
 
-.om-ol-row:hover .om-ol-dot::before {
+.om-ol-row button.om-ol-bullet:hover {
+  background: var(--om-bullet-hover);
+  box-shadow: none;
+}
+
+.om-ol-row button.om-ol-bullet:focus-visible {
+  background: var(--om-bullet-hover);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--om-accent-soft);
+}
+
+.om-ol-bullet-dot {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--om-bullet);
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.om-ol-row button.om-ol-bullet:hover .om-ol-bullet-dot {
+  background: var(--om-text);
+  transform: scale(1.15);
+}
+
+.om-ol-row.is-selected .om-ol-bullet {
+  background: var(--om-accent-softer);
+}
+
+.om-ol-row.is-selected .om-ol-bullet-dot {
   background: var(--om-accent);
 }
 
 .om-ol-text {
   flex: 1 1 auto;
   min-width: 4px;
-  padding: 2px 5px;
+  padding: 1px 4px;
   border-radius: 5px;
   font-size: 14px;
   line-height: 1.55;
