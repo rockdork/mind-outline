@@ -1264,11 +1264,28 @@ button.om-dock-swatch.is-active {
   box-shadow: none;
 }
 
+/* 收起态：箭头 + 数量做成胶囊，占「箭头 16px + 圆点 22px」两列，文字列仍与兄弟对齐 */
 .om-ol-row button.om-ol-caret.is-collapsed {
-  color: var(--om-text-muted);
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 38px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0 8px;
+  gap: 3px;
+  border-radius: 999px;
+  background: var(--om-accent-softer);
+  color: var(--om-accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+  visibility: visible;
 }
 
 .om-ol-row:hover button.om-ol-caret.is-collapsed {
+  background: var(--om-accent-soft);
   color: var(--om-accent);
 }
 
@@ -1280,7 +1297,15 @@ button.om-dock-swatch.is-active {
 }
 
 .om-ol-caret.is-collapsed svg {
+  width: 10px;
+  height: 10px;
   transform: rotate(0deg);
+}
+
+.om-ol-caret-count {
+  display: inline-block;
+  min-width: 6px;
+  text-align: center;
 }
 
 .om-ol-caret-slot {
