@@ -51,38 +51,46 @@
   background: var(--om-bg);
 }
 
-/* ---------------- 主体外壳 + 竖向工具栏 ---------------- */
+/* ---------------- 主体外壳 + 左侧悬浮胶囊 ---------------- */
 
 .om-main {
   position: relative;
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: visible;
+  overflow: hidden;
 }
 
+/* 左侧悬浮工具栏：不占版面、不画功能区竖条，就是一列浮在画布左上角的图标胶囊 */
 .om-toolbar.om-rail {
-  position: relative;
-  z-index: 20;
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  flex: 0 0 auto;
-  width: 48px;
-  padding: 10px 6px;
-  border-right: 1px solid var(--om-border);
-  background: var(--om-surface);
+  padding: 5px 4px;
+  border-radius: 14px;
+  border: 1px solid var(--om-dock-border);
+  background: var(--om-dock-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: var(--om-dock-shadow);
 }
 
 .om-rail .om-sep {
-  width: 20px;
+  width: 16px;
   height: 1px;
-  margin: 5px 0;
+  margin: 4px 0;
 }
 
 .om-rail .om-tbtn {
   flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
 }
 
 /* ---------------- 快捷键悬浮面板 ---------------- */
@@ -90,7 +98,6 @@
 .om-help {
   position: relative;
   display: flex;
-  margin-top: auto;
 }
 
 .om-help:hover .om-help-btn,
@@ -102,12 +109,12 @@
 .om-help-panel {
   position: absolute;
   left: 100%;
-  bottom: -8px;
-  padding-left: 10px;
+  top: 50%;
+  padding-left: 12px;
   z-index: 40;
   opacity: 0;
   visibility: hidden;
-  transform: translateX(-4px);
+  transform: translate(-4px, -50%);
   pointer-events: none;
   transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s;
 }
@@ -116,7 +123,7 @@
 .om-help:focus-within .om-help-panel {
   opacity: 1;
   visibility: visible;
-  transform: translateX(0);
+  transform: translate(0, -50%);
   pointer-events: auto;
 }
 
@@ -124,6 +131,8 @@
   position: relative;
   width: 460px;
   max-width: min(460px, calc(100vw - 72px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
   padding: 13px 15px;
   border-radius: 14px;
   border: 1px solid var(--om-dock-border);
@@ -137,11 +146,11 @@
   content: '';
   position: absolute;
   left: -5px;
-  bottom: 14px;
+  top: 50%;
   width: 9px;
   height: 9px;
-  transform: rotate(45deg);
-  background: var(--om-surface);
+  transform: translateY(-50%) rotate(45deg);
+  background: var(--om-dock-bg);
   border-left: 1px solid var(--om-dock-border);
   border-bottom: 1px solid var(--om-dock-border);
 }
@@ -1164,7 +1173,7 @@ button.om-dock-swatch.is-active {
   position: absolute;
   inset: 0;
   overflow: auto;
-  padding: 12px 10px 78px;
+  padding: 12px 10px 78px 62px;
   background: var(--om-bg);
   outline: none;
   scrollbar-width: thin;

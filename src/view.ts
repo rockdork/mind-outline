@@ -429,7 +429,7 @@ export class MindFileView extends FileView {
     this.contentEl.addClass('om-root');
     this.bindViewKeydownOnce();
 
-    // 顶栏与主体横向并排：左侧一条竖向工具栏（只留底部浮窗 / 画布替代不了的入口），右侧是画布/大纲
+    // 主体占满；左侧工具栏作为悬浮胶囊浮在画布左上角（不占版面、不是竖向功能区）
     this.mainEl = this.contentEl.createDiv({ cls: 'om-main' });
     this.toolbarEl = this.mainEl.createDiv({ cls: 'om-toolbar om-rail' });
 
@@ -1342,11 +1342,15 @@ export class MindFileView extends FileView {
     if (!this.layout) return;
     const area = this.mapAreaEl.getBoundingClientRect();
     if (area.width === 0 || area.height === 0) return;
+    // 左上角悬浮工具栏留出避让空间，适配后导图不会被图标胶囊压住
+    const padLeft = 70;
     const pad = 40;
-    const sx = (area.width - pad * 2) / Math.max(1, this.layout.width);
-    const sy = (area.height - pad * 2) / Math.max(1, this.layout.height);
+    const availW = Math.max(1, area.width - padLeft - pad);
+    const availH = Math.max(1, area.height - pad * 2);
+    const sx = availW / Math.max(1, this.layout.width);
+    const sy = availH / Math.max(1, this.layout.height);
     this.scale = Math.max(0.15, Math.min(1.2, Math.min(sx, sy)));
-    this.tx = (area.width - this.layout.width * this.scale) / 2;
+    this.tx = padLeft + (availW - this.layout.width * this.scale) / 2;
     this.ty = (area.height - this.layout.height * this.scale) / 2;
     if (persist) {
       this.zoomTouched = true;
