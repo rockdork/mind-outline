@@ -2,9 +2,7 @@
 
 [**English**](README.md) | 简体中文
 
-Mind Outline is an Obsidian plugin that turns each standalone `.mind` file into a Mubu-style mind map. Outline and canvas are two live views of the same tree: edits sync both ways, layout is computed automatically, and everything can be exported as PNG/SVG or exchanged with Markdown, OPML, FreeMind, and Mermaid.
-
-中文说明：一个 `.mind` 文件就是一张幕布式思维导图，**大纲与导图是同一份数据的两种视图**，双向同步、位置自动排布（不存坐标），可导出 PNG / SVG。浅色/深色主题独立调校了画布点阵、节点层级样式、连线、折叠钮与浮层配色；默认仅根节点与一级子节点带底色卡片，二级及更深节点为无边框无填充的极简文本（对齐飞书简约风格）。
+一个 `.mind` 文件就是一张幕布式思维导图，**大纲与导图是同一份数据的两种视图**，双向同步、位置自动排布（不存坐标），可导出 PNG / SVG。浅色/深色主题独立调校了画布点阵、节点层级样式、连线、折叠钮与浮层配色；默认仅根节点与一级子节点带底色卡片，二级及更深节点为无边框无填充的极简文本（对齐飞书简约风格）。
 
 ## 是什么
 
@@ -17,6 +15,7 @@ Mind Outline is an Obsidian plugin that turns each standalone `.mind` file into 
 - **导入**：放在命令面板（Markdown / OPML / FreeMind）。
 - **新建**：左侧栏图标 / 命令「新建思维导图」直接创建 `未命名.mind` 并打开，不弹命名框；重名依次 `未命名 1`、`未命名 2`…，之后在文件列表右键重命名即可。
 - **打开方式**：文件浏览器里直接点 `.mind` 文件；或命令面板「Mind Outline：新建思维导图」/ 左侧栏分支图标。
+- **记住状态**：每个 `.mind` 文件单独记住上次离开时是导图还是大纲，以及缩放比例；重新打开或重启后按原样恢复。
 
 ## 有什么
 
@@ -34,6 +33,7 @@ mind-outline/
 │   ├── interop.ts        Markdown / OPML / FreeMind / Mermaid 导入导出适配（纯函数）
 │   ├── icons.ts          内联 SVG 图标（Lucide 线性风格）
 │   └── main.ts           插件入口：命令、设置、文件事件
+├── scripts/install.sh     安装三件套到指定库并登记 community-plugins
 ├── test/
 │   ├── model.test.ts     模型与布局单元测试（node --test）
 │   ├── render.test.ts    连线路径单元测试
