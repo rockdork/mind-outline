@@ -567,8 +567,6 @@ export interface LayoutEdge {
 export interface LayoutResult {
   boxes: Map<string, LayoutBox>;
   edges: LayoutEdge[];
-  /** 每层节点的列左边界 x（供视图定位分叉点等） */
-  colX: number[];
   width: number;
   height: number;
 }
@@ -591,24 +589,6 @@ export function layoutRightward(
   const boxes = new Map<string, LayoutBox>();
   const edges: LayoutEdge[] = [];
 
-  // 每层最大节点宽度 → 每层起始 x
-  const maxWidthAtDepth: number[] = [];
-  const collect = (node: MindNode, depth: number): void => {
-    const w = sizeOf(node).width;
-    maxWidthAtDepth[depth] = Math.max(maxWidthAtDepth[depth] ?? 0, w);
-    if (node.collapsed !== true) {
-      for (const c of node.children) collect(c, depth + 1);
-    }
-  };
-  collect(doc.root, 0);
-
-  const colX: number[] = [];
-  let acc = padding;
-  for (let d = 0; d < maxWidthAtDepth.length; d += 1) {
-    colX[d] = acc;
-    acc += (maxWidthAtDepth[d] ?? 0) + hGap;
-  }
-
   // 子树竖直高度：leaf = 自身高；否则 = 子节点总高（含间距），最小不小于自身高
   const extentCache = new Map<string, number>();
   const extentOf = (node: MindNode): number => {
@@ -629,10 +609,11 @@ export function layoutRightward(
     return result;
   };
 
-  const place = (node: MindNode, depth: number, top: number): void => {
+  // 每一组兄弟节点紧跟在各自父节点右侧（同一父节点的兄弟同列，
+  // 不同父节点的同深度节点不强行对齐同一列，避免宽节点撑开整层空白）
+  const place = (node: MindNode, depth: number, x: number, top: number): void => {
     const s = sizeOf(node);
     const ext = extentOf(node);
-    const x = colX[depth] ?? padding;
     const visibleChildren = node.collapsed === true ? [] : node.children;
 
     if (visibleChildren.length === 0) {
@@ -654,11 +635,12 @@ export function layoutRightward(
       childrenSum += extentOf(c);
       if (i < visibleChildren.length - 1) childrenSum += vGap;
     });
+    const childX = x + s.width + hGap;
     let cursor = top + (ext - childrenSum) / 2;
     let firstCenterY = 0;
     let lastCenterY = 0;
     visibleChildren.forEach((c, i) => {
-      place(c, depth + 1, cursor);
+      place(c, depth + 1, childX, cursor);
       const cb = boxes.get(c.id);
       if (cb) {
         const cy = cb.y + cb.height / 2;
@@ -682,7 +664,7 @@ export function layoutRightward(
     });
   };
 
-  place(doc.root, 0, padding);
+  place(doc.root, 0, padding, padding);
 
   let width = 0;
   let height = 0;
@@ -693,5 +675,5 @@ export function layoutRightward(
   width += padding;
   height += padding;
 
-  return { boxes, edges, colX, width, height };
+  return { boxes, edges, width, height };
 }

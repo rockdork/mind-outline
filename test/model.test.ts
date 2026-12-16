@@ -345,6 +345,41 @@ test('布局：深度决定 x 递增，父子各成一条边', () => {
   assert.ok(layout.width > 0 && layout.height > 0);
 });
 
+test('布局：不同父节点的同深度节点按各自父节点宽度定位，不对齐同一左侧列', () => {
+  // 根 → A(很宽,100) / B(很窄,40)；A、B 各有一个子节点，均位于深度 2
+  let doc = createDoc('根');
+  let cur = addChild(doc, doc.root.id, 'A');
+  doc = cur.doc;
+  const aId = cur.nodeId;
+  cur = addChild(doc, aId, 'A1');
+  doc = cur.doc;
+  const a1Id = cur.nodeId;
+  cur = addSibling(doc, aId, 'B');
+  doc = cur.doc;
+  const bId = cur.nodeId;
+  cur = addChild(doc, bId, 'B1');
+  doc = cur.doc;
+  const b1Id = cur.nodeId;
+  const widthOf = (text: string): number =>
+    text === 'A' ? 100 : text === 'B' ? 40 : 60;
+  const layout = layoutRightward(
+    doc,
+    (n) => ({ width: widthOf(n.text), height: 20 }),
+    { hGap: 44, padding: 10 },
+  );
+  const a = layout.boxes.get(aId)!;
+  const b = layout.boxes.get(bId)!;
+  const a1 = layout.boxes.get(a1Id)!;
+  const b1 = layout.boxes.get(b1Id)!;
+  // 同父兄弟 A、B 同列
+  assert.equal(a.x, b.x);
+  // 同深度表亲 A1、B1 不强制对齐：各自 = 父右边 + hGap
+  assert.equal(a1.depth, b1.depth);
+  assert.equal(a1.x, a.x + a.width + 44);
+  assert.equal(b1.x, b.x + b.width + 44);
+  assert.ok(a1.x > b1.x);
+});
+
 test('布局：折叠节点不出现子节点也不连线', () => {
   const { doc, a } = seed();
   const folded = toggleCollapse(doc, a);

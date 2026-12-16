@@ -990,11 +990,8 @@ export class MindFileView extends FileView {
       if (visibleChildX !== undefined) {
         forkX = trunkXFor(box, visibleChildX);
       } else {
-        const nextColX = layout.colX[box.depth + 1];
-        forkX =
-          nextColX !== undefined
-            ? trunkXFor(box, nextColX)
-            : box.x + box.width + 22;
+        // 折叠态无子节点盒：子节点列固定在父节点右侧 hGap 处，干线再左收 TRUNK_GUTTER(22)
+        forkX = box.x + box.width + 22;
       }
       const center = Math.max(box.width + 8, forkX - box.x);
       btn.style.left = `${center}px`;
