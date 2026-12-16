@@ -9,6 +9,7 @@ import {
   findParent,
   addChild,
   addSibling,
+  addSiblingBefore,
   removeNode,
   removeNodes,
   moveNode,
@@ -107,6 +108,15 @@ test('addChild / addSibling / removeNode', () => {
   assert.equal(findNode(rm.doc.root, sib.nodeId), null);
   // 根不能删
   assert.equal(removeNode(doc, doc.root.id).removed, false);
+});
+
+test('addSiblingBefore：插入到目标之前，根节点无兄弟', () => {
+  const { doc, a1, a2 } = seed();
+  const res = addSiblingBefore(doc, a2, 'A1.5');
+  assert.ok(res.nodeId);
+  const parent = findParent(res.doc.root, a2)!;
+  assert.deepEqual(parent.children.map((c) => c.id), [a1, res.nodeId, a2]);
+  assert.equal(addSiblingBefore(doc, doc.root.id, 'x').nodeId, '');
 });
 
 test('removeNodes：批量删除、忽略根、跳过祖先已覆盖的子节点', () => {

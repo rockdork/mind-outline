@@ -407,6 +407,99 @@ button.om-dock-swatch.is-active {
   .om-node-dock { bottom: 60px; }
 }
 
+/* 节点聚焦快捷操作：右侧加号 + 上下虚点（加同级） */
+.om-node button.om-quick {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 0.12s ease, transform 0.12s ease, background 0.12s ease,
+    border-color 0.12s ease, color 0.12s ease;
+}
+
+.om-node.is-primary .om-quick {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.om-map.om-editing .om-quick {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.om-node button.om-quick:hover {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  box-shadow: none;
+}
+
+.om-node button.om-quick.om-quick-add {
+  left: 100%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.om-node button.om-quick.om-quick-add:hover {
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.om-node button.om-quick.om-quick-above,
+.om-node button.om-quick.om-quick-below {
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  font-size: 11px;
+  background: transparent;
+  border: 1px dashed var(--text-faint);
+  color: var(--text-faint);
+  box-shadow: none;
+}
+
+.om-node button.om-quick.om-quick-above {
+  top: 0;
+  transform: translate(-50%, -50%);
+}
+
+.om-node button.om-quick.om-quick-below {
+  bottom: 0;
+  transform: translate(-50%, 50%);
+}
+
+.om-node button.om-quick.om-quick-above:hover {
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.om-node button.om-quick.om-quick-below:hover {
+  transform: translate(-50%, 50%) scale(1.1);
+}
+
+.om-node button.om-quick.om-quick-above:hover,
+.om-node button.om-quick.om-quick-below:hover {
+  background: var(--background-primary);
+  border-style: solid;
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
 /* ---------------- 节点 ---------------- */
 
 .om-node {

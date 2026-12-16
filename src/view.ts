@@ -13,6 +13,7 @@ import {
   MAX_UNDO,
   addChild,
   addSibling,
+  addSiblingBefore,
   clearTextFormat,
   cloneDoc,
   createDoc,
@@ -330,6 +331,7 @@ export class MindFileView extends FileView {
     this.dirty = false;
     this.writing = false;
     this.mode = 'map';
+    this.mapAreaEl?.classList.remove('om-editing');
     this.scale = 1;
     this.tx = 0;
     this.ty = 0;
@@ -608,11 +610,17 @@ export class MindFileView extends FileView {
     // 导致拿不到节点、双击不进入编辑、右键菜单也不出现。
     this.mapAreaEl.addEventListener('dblclick', (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest('.om-collapse') || t.closest('.om-node-input')) return;
+      if (t.closest('.om-collapse') || t.closest('.om-node-input') || t.closest('.om-quick')) return;
       let el = t.closest('.om-node') as HTMLElement | null;
       if (!el) {
         const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-        if (hit?.closest('.om-collapse') || hit?.closest('.om-node-input')) return;
+        if (
+          hit?.closest('.om-collapse') ||
+          hit?.closest('.om-node-input') ||
+          hit?.closest('.om-quick')
+        ) {
+          return;
+        }
         el = hit?.closest('.om-node') ?? null;
       }
       if (!el?.dataset.id) return;
@@ -626,6 +634,19 @@ export class MindFileView extends FileView {
     this.mapAreaEl.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.nodesLayerEl.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
+      const quick = t.closest('.om-quick') as HTMLElement | null;
+      if (quick) {
+        const el = quick.closest('.om-node') as HTMLElement | null;
+        const id = el?.dataset.id;
+        const action = quick.dataset.quick;
+        if (id) {
+          this.setSelected(id);
+          if (action === 'child') this.addChildAction();
+          else if (action === 'above') this.addSiblingAction(true);
+          else if (action === 'below') this.addSiblingAction();
+        }
+        return;
+      }
       if (t.closest('.om-collapse')) {
         const el = t.closest('.om-node') as HTMLElement | null;
         if (el?.dataset.id) this.collapseAction(el.dataset.id);
@@ -887,6 +908,7 @@ export class MindFileView extends FileView {
         highlight: node.highlight,
       });
       if (this.selectedIds.has(f.id)) el.addClass('is-selected');
+      if (this.selectedId === f.id) el.addClass('is-primary');
       this.nodesLayerEl.appendChild(el);
       const w = el.offsetWidth;
       const h = el.offsetHeight;
@@ -1377,11 +1399,15 @@ export class MindFileView extends FileView {
       this.nodesLayerEl.querySelectorAll('.om-node.is-selected').forEach((n) => {
         n.removeClass('is-selected');
       });
+      this.nodesLayerEl.querySelectorAll('.om-node.is-primary').forEach((n) => {
+        n.removeClass('is-primary');
+      });
       this.selectedIds.forEach((id) => {
         const el = this.nodesLayerEl.querySelector(
           `.om-node[data-id="${id}"]`,
         ) as HTMLElement | null;
         el?.addClass('is-selected');
+        if (id === this.selectedId) el?.addClass('is-primary');
       });
     } else {
       this.outlineEl.querySelectorAll('.om-ol-row.is-selected').forEach((n) => {
@@ -1439,6 +1465,7 @@ export class MindFileView extends FileView {
     this.selectedIds = new Set([id]);
     this.editingId = id;
     this.editCaret = caret ?? null;
+    this.mapAreaEl.classList.add('om-editing');
     this.renderMap();
   }
 
@@ -1470,6 +1497,7 @@ export class MindFileView extends FileView {
       const mergeUndo = this.mergeUndoId === id;
       if (mergeUndo) this.mergeUndoId = null;
       this.editingId = null;
+      this.mapAreaEl.classList.remove('om-editing');
       cleanup();
       input.remove();
       if (commitValue) {
@@ -1551,7 +1579,7 @@ export class MindFileView extends FileView {
   private onPointerDown(e: PointerEvent): void {
     const target = e.target as HTMLElement;
     // 点在编辑框内：交给输入框处理
-    if (target.closest('.om-node-input')) return;
+    if (target.closest('.om-node-input') || target.closest('.om-quick')) return;
     // 编辑中点了别处：先提交当前编辑，再继续选择/平移
     if (this.editingId && this.finishEdit) this.finishEdit(true);
     // 右键不进入拖拽/选中流程，交给 contextmenu 处理（否则 pointer capture 会让菜单拿不到节点）
@@ -2176,10 +2204,10 @@ export class MindFileView extends FileView {
     else this.startEdit(res.nodeId);
   }
 
-  private addSiblingAction(): void {
+  private addSiblingAction(before = false): void {
     const id = this.selectedId;
     if (!id) return;
-    const res = addSibling(this.doc, id, '');
+    const res = before ? addSiblingBefore(this.doc, id, '') : addSibling(this.doc, id, '');
     if (!res.nodeId) return;
     this.commit(res.doc);
     this.setSelected(res.nodeId);

@@ -376,6 +376,19 @@ export function addSibling(doc: MindDoc, siblingId: string, text = ''): AddResul
   return { doc: next, nodeId: node.id };
 }
 
+/** 在指定节点之前插入同级节点（与 addSibling 对应） */
+export function addSiblingBefore(doc: MindDoc, siblingId: string, text = ''): AddResult {
+  const parent = findParent(doc.root, siblingId);
+  if (!parent) return { doc, nodeId: '' };
+  const next = cloneDoc(doc);
+  const target = findParent(next.root, siblingId);
+  if (!target) return { doc, nodeId: '' };
+  const idx = target.children.findIndex((c) => c.id === siblingId);
+  const node = createNode(text);
+  target.children.splice(idx, 0, node);
+  return { doc: next, nodeId: node.id };
+}
+
 export interface RemoveResult {
   doc: MindDoc;
   removed: boolean;

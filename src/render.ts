@@ -156,6 +156,22 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
     }
     node.appendChild(toggle);
   }
+
+  const quick = (cls: string, action: string, label: string, glyph: string): void => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.classList.add('om-quick', cls);
+    b.dataset.quick = action;
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.textContent = glyph;
+    node.appendChild(b);
+  };
+  quick('om-quick-add', 'child', '添加子节点', '+');
+  if (!p.isRoot) {
+    quick('om-quick-above', 'above', '在上方插入同级节点', '+');
+    quick('om-quick-below', 'below', '在下方插入同级节点', '+');
+  }
   return node;
 }
 
