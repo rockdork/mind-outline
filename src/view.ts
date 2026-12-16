@@ -171,6 +171,7 @@ export class MindFileView extends FileView {
   private frameHandle: number | null = null;
 
   private toolbarEl!: HTMLElement;
+  private mainEl!: HTMLElement;
   private zoomDockEl!: HTMLElement;
   private zoomLabelEl!: HTMLButtonElement;
   private structureBtnEl!: HTMLButtonElement;
@@ -198,10 +199,6 @@ export class MindFileView extends FileView {
   private dockMoreBtn!: HTMLButtonElement;
 
   private modeBtn!: HTMLButtonElement;
-  private addBtn!: HTMLButtonElement;
-  private delBtn!: HTMLButtonElement;
-  private indentBtn!: HTMLButtonElement;
-  private outdentBtn!: HTMLButtonElement;
   private undoBtn!: HTMLButtonElement;
   private redoBtn!: HTMLButtonElement;
 
@@ -432,7 +429,9 @@ export class MindFileView extends FileView {
     this.contentEl.addClass('om-root');
     this.bindViewKeydownOnce();
 
-    this.toolbarEl = this.contentEl.createDiv({ cls: 'om-toolbar' });
+    // 顶栏与主体横向并排：左侧一条竖向工具栏（只留底部浮窗 / 画布替代不了的入口），右侧是画布/大纲
+    this.mainEl = this.contentEl.createDiv({ cls: 'om-main' });
+    this.toolbarEl = this.mainEl.createDiv({ cls: 'om-toolbar om-rail' });
 
     const mk = (
       name: Parameters<typeof icon>[0],
@@ -449,13 +448,18 @@ export class MindFileView extends FileView {
       return b;
     };
 
+    // 只保留没有替代方案的入口：视图切换、结构与分支线、撤销/重做、导出、快捷键
     this.modeBtn = mk('list', '切换 导图/大纲', () => this.toggleMode());
     this.toolbarEl.createDiv({ cls: 'om-sep' });
-    this.addBtn = mk('plus', '添加子节点 (Tab)', () => this.addChildAction());
-    this.delBtn = mk('trash', '删除节点 (Delete)', () => this.deleteAction());
-    this.indentBtn = mk('indent', '降级为上一个兄弟的子节点 (Cmd/Ctrl+])', () => this.indentAction());
-    this.outdentBtn = mk('outdent', '提升一级 (Shift+Tab)', () => this.outdentAction());
-    mk('tag', '设置节点图标 (Cmd/Ctrl+E)', () => this.openIconPicker());
+    const structureWrap = this.toolbarEl.createDiv({ cls: 'om-structure-wrap' });
+    this.structureBtnEl = mk(
+      'layout',
+      '结构与分支线',
+      () => this.toggleStructurePanel(),
+      structureWrap,
+    );
+    this.structureBtnEl.classList.add('om-structure-btn');
+    this.structureBtnEl.setAttribute('aria-expanded', 'false');
     this.toolbarEl.createDiv({ cls: 'om-sep' });
     this.undoBtn = mk('undo', '撤销 (Cmd/Ctrl+Z)', () => this.undo());
     this.redoBtn = mk('redo', '重做 (Cmd/Ctrl+Shift+Z)', () => this.redo());
@@ -546,7 +550,7 @@ export class MindFileView extends FileView {
       for (const k of row.keys) keys.createEl('kbd', { text: k });
     }
 
-    this.bodyEl = this.contentEl.createDiv({ cls: 'om-body' });
+    this.bodyEl = this.mainEl.createDiv({ cls: 'om-body' });
 
     this.mapAreaEl = this.bodyEl.createDiv({ cls: 'om-map' });
     this.mapAreaEl.tabIndex = 0;
@@ -562,15 +566,6 @@ export class MindFileView extends FileView {
 
     // 画布右下角悬浮缩放条
     this.zoomDockEl = this.bodyEl.createDiv({ cls: 'om-zoom-dock' });
-    this.structureBtnEl = mk(
-      'layout',
-      '结构与分支线',
-      () => this.toggleStructurePanel(),
-      this.zoomDockEl,
-    );
-    this.structureBtnEl.classList.add('om-structure-btn');
-    this.structureBtnEl.setAttribute('aria-expanded', 'false');
-    this.zoomDockEl.createDiv({ cls: 'om-dock-sep' });
     mk('zoomOut', '缩小 (Cmd/Ctrl+-)', () => this.zoomBy(1 / 1.2), this.zoomDockEl);
     this.zoomLabelEl = this.zoomDockEl.createEl('button', {
       cls: 'om-tbtn om-zoom-label',
@@ -581,8 +576,8 @@ export class MindFileView extends FileView {
     mk('zoomIn', '放大 (Cmd/Ctrl+=)', () => this.zoomBy(1.2), this.zoomDockEl);
     mk('fit', '适配视图', () => this.fitView(), this.zoomDockEl);
 
-    // 结构 / 分支线选择浮层（点击缩放条里的结构图标展开）
-    this.structurePanelEl = this.bodyEl.createDiv({
+    // 结构 / 分支线选择浮层（由左栏结构图标展开，浮在图标右侧）
+    this.structurePanelEl = structureWrap.createDiv({
       cls: 'om-structure-panel',
       attr: { role: 'dialog', 'aria-label': '结构与分支线' },
     });
@@ -605,6 +600,7 @@ export class MindFileView extends FileView {
         },
       });
       b.appendChild(createStructurePreviewSvg(opt.kind));
+      b.createSpan({ cls: 'om-structure-label', text: opt.label });
       b.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -625,6 +621,7 @@ export class MindFileView extends FileView {
         },
       });
       b.appendChild(createStructurePreviewSvg(opt.style));
+      b.createSpan({ cls: 'om-structure-label', text: opt.label });
       b.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -829,29 +826,8 @@ export class MindFileView extends FileView {
   }
 
   private updateToolbar(): void {
-    const selId = this.selectedId;
-    const sel = selId ? findNode(this.doc.root, selId) : null;
-    const parent = selId ? findParent(this.doc.root, selId) : null;
-    const grand = parent ? findParent(this.doc.root, parent.id) : null;
-    const isRoot = selId === this.doc.root.id;
-    const hasPrevSibling = parent
-      ? parent.children.findIndex((c) => c.id === selId) > 0
-      : false;
-    const multi = this.selectedIds.size > 1;
-    const anyNonRoot = this.selectionIds().some((id) => id !== this.doc.root.id);
-
-    this.addBtn.disabled = !sel;
     this.undoBtn.disabled = this.undoStack.length === 0;
     this.redoBtn.disabled = this.redoStack.length === 0;
-    if (multi) {
-      this.delBtn.disabled = !anyNonRoot;
-      this.indentBtn.disabled = !anyNonRoot;
-      this.outdentBtn.disabled = !anyNonRoot;
-    } else {
-      this.delBtn.disabled = !sel || isRoot;
-      this.indentBtn.disabled = !sel || !hasPrevSibling;
-      this.outdentBtn.disabled = !sel || !grand;
-    }
     this.modeBtn.setAttribute('aria-label', this.mode === 'map' ? '切换到大纲' : '切换到导图');
     this.modeBtn.empty();
     this.modeBtn.appendChild(icon(this.mode === 'map' ? 'list' : 'map'));
