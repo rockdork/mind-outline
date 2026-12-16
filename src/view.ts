@@ -309,6 +309,7 @@ export class MindFileView extends FileView {
     await this.settlePendingRename();
     await this.flushSave();
     this.persistZoomNow();
+    this.persistModeNow();
     this.clearZoomSaveTimer();
     this.loadSeq += 1;
     if (this.saveTimer) {
@@ -326,6 +327,7 @@ export class MindFileView extends FileView {
     await this.settlePendingRename();
     await this.flushSave();
     this.persistZoomNow();
+    this.persistModeNow();
     this.clearZoomSaveTimer();
     this.loadSeq += 1;
     this.clearRenameTimer();
@@ -368,7 +370,8 @@ export class MindFileView extends FileView {
     this.loadedOnce = false;
     this.dirty = false;
     this.writing = false;
-    this.mode = 'map';
+    // 恢复上次离开时的视图模式（每个文件单独记忆；缺省为导图）
+    this.mode = this.readSavedMode() ?? 'map';
     this.mapAreaEl?.classList.remove('om-editing');
     this.scale = 1;
     this.tx = 0;
@@ -419,11 +422,15 @@ export class MindFileView extends FileView {
     this.loadedOnce = true;
     this.renderCurrent();
     const savedZoom = this.readSavedZoom();
+    const restoredMode = this.mode;
     window.setTimeout(() => {
-      if (savedZoom !== null) this.applyCenteredZoom(savedZoom);
-      else this.fitView(false);
+      if (restoredMode === 'map') {
+        if (savedZoom !== null) this.applyCenteredZoom(savedZoom);
+        else this.fitView(false);
+      }
       if (this.app.workspace.activeLeaf?.view === this && !this.editingId) {
-        this.mapAreaEl?.focus();
+        if (restoredMode === 'outline' && this.selectedId) this.focusOutlineNode(this.selectedId);
+        else this.mapAreaEl?.focus();
       }
     }, 0);
   }
@@ -1142,6 +1149,7 @@ export class MindFileView extends FileView {
     if (this.finishEdit) this.finishEdit(true);
     this.editingId = null;
     this.mode = this.mode === 'map' ? 'outline' : 'map';
+    this.persistModeNow();
     this.renderCurrent();
     if (this.mode === 'map') {
       this.mapAreaEl?.focus();
@@ -1539,6 +1547,61 @@ export class MindFileView extends FileView {
         const v = window.localStorage.getItem(oldKey);
         if (v === null) return;
         window.localStorage.setItem(this.zoomStorageKey(newPath), v);
+        window.localStorage.removeItem(oldKey);
+      }
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  private modeStorageKey(path: string): string {
+    return `obsidian-mind:mode:${path}`;
+  }
+
+  private readSavedMode(): Mode | null {
+    const path = this.file?.path;
+    if (!path) return null;
+    try {
+      const key = this.modeStorageKey(path);
+      const raw =
+        typeof this.app.loadLocalStorage === 'function'
+          ? this.app.loadLocalStorage(key)
+          : window.localStorage.getItem(key);
+      return raw === 'outline' || raw === 'map' ? raw : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private persistModeNow(): void {
+    const path = this.file?.path;
+    if (!path || !this.loadedOnce) return;
+    try {
+      const key = this.modeStorageKey(path);
+      if (typeof this.app.saveLocalStorage === 'function') {
+        this.app.saveLocalStorage(key, this.mode);
+      } else {
+        window.localStorage.setItem(key, this.mode);
+      }
+    } catch {
+      /* 本地存储不可用时忽略 */
+    }
+  }
+
+  /** 文件被重命名时迁移视图模式记录 */
+  private moveSavedMode(oldPath: string, newPath: string): void {
+    if (oldPath === newPath) return;
+    try {
+      if (typeof this.app.loadLocalStorage === 'function') {
+        const raw = this.app.loadLocalStorage(this.modeStorageKey(oldPath));
+        if (raw === null || raw === undefined) return;
+        this.app.saveLocalStorage(this.modeStorageKey(newPath), raw);
+        this.app.saveLocalStorage(this.modeStorageKey(oldPath), null);
+      } else {
+        const oldKey = this.modeStorageKey(oldPath);
+        const v = window.localStorage.getItem(oldKey);
+        if (v === null) return;
+        window.localStorage.setItem(this.modeStorageKey(newPath), v);
         window.localStorage.removeItem(oldKey);
       }
     } catch {
@@ -2892,6 +2955,7 @@ export class MindFileView extends FileView {
       const moved = this.app.vault.getAbstractFileByPath(candidate);
       if (moved instanceof TFile) this.file = moved;
       this.moveSavedZoom(oldPath, candidate);
+      this.moveSavedMode(oldPath, candidate);
     } catch (e) {
       new Notice(`重命名文件失败：${e instanceof Error ? e.message : String(e)}`);
     }
