@@ -1358,7 +1358,10 @@ export class MindFileView extends FileView {
 
   /** 立即写入 transform（用于布局刚变、必须同步生效的场合） */
   private applyTransformNow(): void {
-    this.worldEl.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.scale})`;
+    // 平移取整到像素，避免半像素偏移让文字边缘发虚
+    const tx = Math.round(this.tx * 100) / 100;
+    const ty = Math.round(this.ty * 100) / 100;
+    this.worldEl.style.transform = `translate(${tx}px, ${ty}px) scale(${this.scale})`;
     if (this.zoomLabelEl) this.zoomLabelEl.setText(`${Math.round(this.scale * 100)}%`);
   }
 

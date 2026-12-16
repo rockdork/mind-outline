@@ -156,3 +156,4 @@
 - **v0.2.47** — 节点图标选择器视觉重做：去掉双层焦点框（主题 input:focus 描边覆盖输入框）、分组头改为低调小标题（去掉胶囊计数和 hover 底色）、分组间加细分隔线、图标网格改为 6 列等距小方块（悬停微放大、选中细描边）、弹窗收紧到 384px 圆角卡片。
 - **v0.2.48** — 同级节点上下间距收紧：默认 `vGap` 从 16 调到 10（抽取为 `DEFAULT_VGAP` 常量，向右/向左/左右分布三种结构共用）。
 - **v0.2.49** — 节点文字样式浮窗修正：从「底栏上方居中」改为定位在底部浮条 A 按钮正上方并带尖角指向 A（`positionStylePanel` 按按钮位置动态计算 left/bottom）；深色下 5 个高亮色点不显示是因为 Obsidian 全局 button 背景覆盖，改用 `button.om-dock-swatch.om-sw-*` 组合选择器并加 `background-image:none`，深色下补亮边。
+- **v0.2.50** — 修复节点文字发虚：去掉 `.om-world` 的 `will-change: transform` 与 `backface-visibility: hidden`（强制合成层会把文字按 1x 光栅化后缩放拉伸，导致糊）；平移量保留两位小数取整避免半像素偏移。

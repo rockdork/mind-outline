@@ -319,9 +319,8 @@
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  will-change: transform;
-  /* 强制走合成层，缩放时文字更清晰 */
-  backface-visibility: hidden;
+  /* 不用 will-change / backface-visibility 提层：合成层会把文字按 1x 光栅化后拉伸，
+     缩放或非整数平移时发虚；不开提层则由浏览器按当前 scale 重新光栅化，文字保持清晰。 */
 }
 
 .om-edges {
