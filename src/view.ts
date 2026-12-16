@@ -961,9 +961,30 @@ export class MindFileView extends FileView {
   private openStylePanel(): void {
     if (this.nodeDockEl.style.display === 'none') return;
     this.stylePanelEl.style.display = '';
+    this.positionStylePanel();
     this.dockStyleToggleBtn.classList.add('is-active');
     this.dockStyleToggleBtn.setAttribute('aria-expanded', 'true');
     this.dockStyleToggleBtn.setAttribute('aria-pressed', 'true');
+  }
+
+  /** 把文字样式小浮窗定位在底部浮条的 A 按钮正上方，并让尖角指向 A 按钮 */
+  private positionStylePanel(): void {
+    if (!this.stylePanelEl || !this.dockStyleToggleBtn) return;
+    const bodyRect = this.bodyEl.getBoundingClientRect();
+    const dockRect = this.nodeDockEl.getBoundingClientRect();
+    const btnRect = this.dockStyleToggleBtn.getBoundingClientRect();
+    if (bodyRect.width === 0) return;
+    const panelW = this.stylePanelEl.offsetWidth || 204;
+    const gap = 8;
+    // 底边贴在底栏上方一格
+    this.stylePanelEl.style.bottom = `${Math.round(bodyRect.bottom - dockRect.top + gap)}px`;
+    // 左边缘对齐 A 按钮，超出视口则收回来
+    let left = btnRect.left - bodyRect.left;
+    left = Math.max(8, Math.min(left, bodyRect.width - panelW - 8));
+    this.stylePanelEl.style.left = `${Math.round(left)}px`;
+    // 尖角水平位置：指向 A 按钮中心
+    const arrowX = btnRect.left + btnRect.width / 2 - (bodyRect.left + left);
+    this.stylePanelEl.style.setProperty('--om-style-arrow', `${Math.round(arrowX)}px`);
   }
 
   private closeStylePanel(): void {

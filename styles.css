@@ -383,14 +383,13 @@
   color: var(--om-text);
 }
 
-/* 节点文字样式二级浮层（由底部 A 按钮展开） */
+/* 节点文字样式二级浮层：锚定在底部浮条的 A 按钮正上方，带尖角指向 A */
 .om-style-panel {
   position: absolute;
-  left: 50%;
+  left: 0;
   bottom: 64px;
-  transform: translateX(-50%);
   z-index: 34;
-  min-width: 206px;
+  min-width: 204px;
   padding: 8px 10px;
   border-radius: 13px;
   border: 1px solid var(--om-dock-border);
@@ -398,7 +397,26 @@
   -webkit-backdrop-filter: blur(14px) saturate(1.25);
   backdrop-filter: blur(14px) saturate(1.25);
   box-shadow: var(--om-dock-shadow);
-  animation: om-pop-in 0.14s ease-out;
+  animation: om-style-in 0.14s ease-out;
+}
+
+.om-style-panel::after {
+  content: '';
+  position: absolute;
+  left: var(--om-style-arrow, 20px);
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--om-dock-bg);
+  border-right: 1px solid var(--om-dock-border);
+  border-bottom: 1px solid var(--om-dock-border);
+  pointer-events: none;
+}
+
+@keyframes om-style-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .om-style-row {
@@ -447,12 +465,6 @@ button.om-dock-style-btn.has-format::after {
   height: 4px;
   border-radius: 50%;
   background: var(--om-accent);
-}
-
-@media (max-width: 860px) {
-  .om-style-panel {
-    bottom: 106px;
-  }
 }
 
 /* 结构 / 分支线选择浮层（由左栏结构图标展开，浮在图标右侧） */
@@ -686,6 +698,7 @@ button.om-dock-swatch {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
+/* 用组合选择器压过 Obsidian 全局 button 背景，否则深色下只剩主题灰色 */
 button.om-dock-swatch:hover {
   transform: scale(1.14);
 }
@@ -694,11 +707,16 @@ button.om-dock-swatch.is-active {
   box-shadow: 0 0 0 2px var(--om-surface), 0 0 0 4px var(--om-accent);
 }
 
-.om-sw-yellow { background: #ffe58a; }
-.om-sw-green { background: #b8e6c1; }
-.om-sw-blue { background: #bcd9ff; }
-.om-sw-purple { background: #dccbff; }
-.om-sw-pink { background: #ffc9de; }
+button.om-dock-swatch.om-sw-yellow { background-color: #ffe58a; background-image: none; }
+button.om-dock-swatch.om-sw-green { background-color: #b8e6c1; background-image: none; }
+button.om-dock-swatch.om-sw-blue { background-color: #bcd9ff; background-image: none; }
+button.om-dock-swatch.om-sw-purple { background-color: #dccbff; background-image: none; }
+button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: none; }
+
+.theme-dark button.om-dock-swatch {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
 
 @media (max-width: 860px) {
   .om-node-dock { bottom: 60px; }
