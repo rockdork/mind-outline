@@ -1450,7 +1450,11 @@ button.om-dock-swatch.is-active {
 /* ---------------- 节点图标选择器 ---------------- */
 
 .om-modal-shell.om-icon-shell {
-  width: min(400px, 92vw);
+  width: min(384px, 92vw);
+  max-width: 92vw;
+  padding: 0;
+  border-radius: 16px;
+  overflow: hidden;
 }
 
 .om-icon-shell .modal-header,
@@ -1458,8 +1462,14 @@ button.om-dock-swatch.is-active {
   display: none;
 }
 
+.om-icon-shell .modal-close-button {
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
 .om-icon-shell .modal-content {
-  padding: 16px 18px 14px;
+  padding: 16px 16px 12px;
 }
 
 .om-icon-content {
@@ -1480,7 +1490,7 @@ button.om-dock-swatch.is-active {
 }
 
 .om-icon-header {
-  padding-right: 26px;
+  padding-right: 30px;
   margin-bottom: 12px;
 }
 
@@ -1494,7 +1504,7 @@ button.om-dock-swatch.is-active {
 
 .om-icon-subtitle {
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--text-faint);
 }
@@ -1502,7 +1512,7 @@ button.om-dock-swatch.is-active {
 .om-icon-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 10px;
 }
 
@@ -1512,10 +1522,10 @@ button.om-dock-swatch.is-active {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid transparent;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
   transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
 }
@@ -1523,7 +1533,7 @@ button.om-dock-swatch.is-active {
 .om-icon-search-wrap:focus-within {
   border-color: var(--interactive-accent);
   background: var(--background-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 16%, transparent);
 }
 
 .om-icon-search-ic {
@@ -1537,27 +1547,27 @@ button.om-dock-swatch.is-active {
   stroke-linejoin: round;
 }
 
-input.om-icon-search {
+/* 搜索框输入本体彻底去掉边框和光圈（主题默认的 input:focus 描边会和外层胶囊叠成双层框） */
+.om-icon-shell input.om-icon-search,
+.om-icon-shell input.om-icon-search:hover,
+.om-icon-shell input.om-icon-search:focus,
+.om-icon-shell input.om-icon-search:focus-visible {
   flex: 1 1 auto;
   min-width: 0;
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  outline: none;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
   color: var(--text-normal);
   font-size: 13px;
 }
 
-input.om-icon-search:focus {
-  border: none;
-  box-shadow: none;
-}
-
-input.om-icon-search::placeholder {
+.om-icon-shell input.om-icon-search::placeholder {
   color: var(--text-faint);
 }
 
@@ -1566,14 +1576,14 @@ button.om-icon-clear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  border: none;
-  border-radius: 10px;
-  background: var(--background-secondary);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
   box-shadow: none;
-  color: var(--text-muted);
+  color: var(--text-faint);
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
 }
@@ -1590,15 +1600,15 @@ button.om-icon-clear:hover {
 }
 
 .om-icon-list {
-  max-height: 58vh;
+  max-height: 46vh;
   overflow-y: auto;
-  padding: 2px 4px 2px 0;
+  padding: 0 2px 2px 0;
   scrollbar-width: thin;
   scrollbar-color: var(--background-modifier-border) transparent;
 }
 
 .om-icon-list::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
 }
 
 .om-icon-list::-webkit-scrollbar-thumb {
@@ -1611,45 +1621,47 @@ button.om-icon-clear:hover {
 }
 
 .om-icon-group + .om-icon-group {
-  margin-top: 2px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
 }
 
 button.om-icon-group-head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   width: 100%;
-  height: 30px;
-  padding: 0 5px 0 4px;
+  height: 24px;
+  padding: 0 4px;
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   box-shadow: none;
-  color: var(--text-muted);
-  font-size: 12px;
+  color: var(--text-faint);
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: color 0.12s ease;
 }
 
 button.om-icon-group-head:hover {
-  background: var(--background-modifier-hover);
   color: var(--text-normal);
+  background: transparent;
   box-shadow: none;
 }
 
 .om-icon-chevron {
   flex: 0 0 auto;
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: 0.55;
+  opacity: 0.7;
   transform: rotate(90deg);
   transition: transform 0.14s ease;
 }
@@ -1664,28 +1676,26 @@ button.om-icon-group-head:hover {
 
 .om-icon-count {
   flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--background-secondary);
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--text-faint);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1;
   letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
 }
 
 .om-icon-grid {
   display: grid;
-  grid-template-columns: repeat(5, 48px);
-  justify-content: space-between;
-  gap: 6px 0;
-  margin: 0 2px;
-  padding: 4px 0 8px 4px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0;
+  padding: 4px 0 2px;
 }
 
 .om-icon-group.is-collapsed .om-icon-grid {
@@ -1696,32 +1706,33 @@ button.om-icon-item {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 42px;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 44px;
   padding: 0;
   border: none;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
   box-shadow: none;
   cursor: pointer;
-  transition: background 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease;
+  transition: background 0.12s ease, transform 0.1s ease, box-shadow 0.12s ease;
 }
 
 button.om-icon-item:hover {
   background: var(--background-modifier-hover);
   box-shadow: none;
-  transform: translateY(-1px);
+  transform: scale(1.06);
 }
 
 button.om-icon-item.is-active {
   background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--interactive-accent) 75%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--interactive-accent) 70%, transparent);
 }
 
 button.om-icon-item svg {
   display: block;
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
 }
 
 .om-icon-empty {
