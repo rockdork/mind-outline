@@ -807,6 +807,11 @@ export class MindFileView extends FileView {
         if (!id) return;
         e.preventDefault();
         e.stopPropagation();
+        // 收起态的光晕圆点：点击直接展开（菜单走右键或悬浮箭头）
+        if (t.closest('.om-ol-bullet.is-collapsed')) {
+          this.collapseAction(id);
+          return;
+        }
         this.setSelected(id);
         this.showNodeMenu(e as MouseEvent, id);
       }
@@ -1537,14 +1542,11 @@ export class MindFileView extends FileView {
         guide.style.left = `${37 + a * 22}px`;
       }
 
-      let collapsedPill: HTMLButtonElement | null = null;
-      if (f.hasChildren) {
-        const node = findNode(this.doc.root, f.id);
-        const hidden = f.collapsed && node ? subtreeIds(node).size - 1 : 0;
-        const label = f.collapsed ? `展开（${hidden} 个下级）` : '折叠';
+      if (f.hasChildren && !f.collapsed) {
+        // 展开态才需要箭头（悬浮/聚焦行时显示，用来折叠）
         const caret = row.createEl('button', {
-          cls: `om-ol-caret${f.collapsed ? ' is-collapsed' : ' is-expanded'}`,
-          attr: { type: 'button', 'aria-label': label, title: label },
+          cls: 'om-ol-caret is-expanded',
+          attr: { type: 'button', 'aria-label': '折叠', title: '折叠' },
         });
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         g.setAttribute('viewBox', '0 0 24 24');
@@ -1557,23 +1559,20 @@ export class MindFileView extends FileView {
         path.setAttribute('stroke-linejoin', 'round');
         g.appendChild(path);
         caret.appendChild(g);
-        if (f.collapsed) {
-          // 收起态：箭头 + 隐藏的下级数量合成一枚胶囊，占掉「箭头 + 圆点」两列的位置
-          caret.createSpan({ cls: 'om-ol-caret-count', text: String(hidden) });
-          collapsedPill = caret;
-        }
       } else {
         row.createSpan({ cls: 'om-ol-caret-slot' });
       }
 
-      if (!collapsedPill) {
-        // 可点击圆点：点击打开该节点操作菜单
-        const bullet = row.createEl('button', {
-          cls: 'om-ol-bullet',
-          attr: { type: 'button', title: '点击：更多操作', 'aria-label': '更多操作' },
-        });
-        bullet.createSpan({ cls: 'om-ol-bullet-dot' });
-      }
+      // 可点击圆点：展开态点击打开操作菜单；收起态圆点带一圈光晕，点击展开
+      const bullet = row.createEl('button', {
+        cls: `om-ol-bullet${f.collapsed ? ' is-collapsed' : ''}`,
+        attr: {
+          type: 'button',
+          title: f.collapsed ? '展开' : '点击：更多操作',
+          'aria-label': f.collapsed ? '展开' : '更多操作',
+        },
+      });
+      bullet.createSpan({ cls: 'om-ol-bullet-dot' });
 
       if (f.icon) {
         const iconSvg = createNodeIconElement(f.icon);

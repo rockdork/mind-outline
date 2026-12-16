@@ -1281,48 +1281,11 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   box-shadow: none;
 }
 
-/* 收起态：箭头 + 数量做成胶囊，占「箭头 16px + 圆点 22px」两列，文字列仍与兄弟对齐 */
-.om-ol-row button.om-ol-caret.is-collapsed {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 38px;
-  height: 22px;
-  margin-top: 1px;
-  padding: 0 8px;
-  gap: 3px;
-  border-radius: 999px;
-  background: var(--om-accent-softer);
-  color: var(--om-accent);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  opacity: 1;
-  visibility: visible;
-}
-
-.om-ol-row:hover button.om-ol-caret.is-collapsed {
-  background: var(--om-accent-soft);
-  color: var(--om-accent);
-}
-
 .om-ol-caret svg {
   width: 12px;
   height: 12px;
   transform: rotate(90deg);
   transition: transform 0.14s ease;
-}
-
-.om-ol-caret.is-collapsed svg {
-  width: 10px;
-  height: 10px;
-  transform: rotate(0deg);
-}
-
-.om-ol-caret-count {
-  display: inline-block;
-  min-width: 6px;
-  text-align: center;
 }
 
 .om-ol-caret-slot {
@@ -1379,6 +1342,25 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
 }
 
 .om-ol-row.is-selected .om-ol-bullet-dot {
+  background: var(--om-accent);
+}
+
+/* 收起态：圆点外圈一层柔和光晕（对齐大纲笔记），点击展开 */
+.om-ol-row button.om-ol-bullet.is-collapsed {
+  background: color-mix(in srgb, var(--om-text-muted) 16%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--om-text-muted) 18%, transparent);
+}
+
+.om-ol-row button.om-ol-bullet.is-collapsed .om-ol-bullet-dot {
+  background: var(--om-text-muted);
+}
+
+.om-ol-row button.om-ol-bullet.is-collapsed:hover {
+  background: color-mix(in srgb, var(--om-accent) 18%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--om-accent) 30%, transparent);
+}
+
+.om-ol-row button.om-ol-bullet.is-collapsed:hover .om-ol-bullet-dot {
   background: var(--om-accent);
 }
 
