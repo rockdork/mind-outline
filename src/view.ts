@@ -527,6 +527,29 @@ export class MindFileView extends FileView {
       },
     ]);
 
+    // 工具栏右侧：快捷键入口（悬停展开面板，取代底部提示条）
+    const helpWrap = this.toolbarEl.createDiv({ cls: 'om-help' });
+    const helpBtn = helpWrap.createEl('button', {
+      cls: 'om-tbtn om-help-btn',
+      attr: { type: 'button', 'aria-label': '快捷键一览', 'aria-describedby': 'om-help-panel' },
+    });
+    helpBtn.appendChild(icon('keyboard'));
+    const helpPanel = helpWrap.createDiv({
+      cls: 'om-help-panel',
+      attr: { id: 'om-help-panel', role: 'tooltip' },
+    });
+    const helpCard = helpPanel.createDiv({ cls: 'om-help-card' });
+    const helpHead = helpCard.createDiv({ cls: 'om-help-head' });
+    helpHead.createSpan({ cls: 'om-help-title', text: '快捷键' });
+    helpHead.createSpan({ cls: 'om-help-sub', text: '导图画布' });
+    const helpGrid = helpCard.createDiv({ cls: 'om-help-grid' });
+    for (const row of HELP_ROWS) {
+      const r = helpGrid.createDiv({ cls: 'om-help-row' });
+      r.createSpan({ cls: 'om-help-label', text: row.label });
+      const keys = r.createSpan({ cls: 'om-keys' });
+      for (const k of row.keys) keys.createEl('kbd', { text: k });
+    }
+
     this.bodyEl = this.mainEl.createDiv({ cls: 'om-body' });
 
     this.mapAreaEl = this.bodyEl.createDiv({ cls: 'om-map' });
@@ -552,30 +575,6 @@ export class MindFileView extends FileView {
     this.zoomLabelEl.addEventListener('click', () => this.resetZoom());
     mk('zoomIn', '放大 (Cmd/Ctrl+=)', () => this.zoomBy(1.2), this.zoomDockEl);
     mk('fit', '适配视图', () => this.fitView(), this.zoomDockEl);
-    this.zoomDockEl.createDiv({ cls: 'om-dock-sep' });
-
-    // 右下角缩放条里的快捷键入口：悬停向上展开两列键帽面板
-    const helpWrap = this.zoomDockEl.createDiv({ cls: 'om-help' });
-    const helpBtn = helpWrap.createEl('button', {
-      cls: 'om-tbtn om-help-btn',
-      attr: { type: 'button', 'aria-label': '快捷键一览', 'aria-describedby': 'om-help-panel' },
-    });
-    helpBtn.appendChild(icon('keyboard'));
-    const helpPanel = helpWrap.createDiv({
-      cls: 'om-help-panel',
-      attr: { id: 'om-help-panel', role: 'tooltip' },
-    });
-    const helpCard = helpPanel.createDiv({ cls: 'om-help-card' });
-    const helpHead = helpCard.createDiv({ cls: 'om-help-head' });
-    helpHead.createSpan({ cls: 'om-help-title', text: '快捷键' });
-    helpHead.createSpan({ cls: 'om-help-sub', text: '导图画布' });
-    const helpGrid = helpCard.createDiv({ cls: 'om-help-grid' });
-    for (const row of HELP_ROWS) {
-      const r = helpGrid.createDiv({ cls: 'om-help-row' });
-      r.createSpan({ cls: 'om-help-label', text: row.label });
-      const keys = r.createSpan({ cls: 'om-keys' });
-      for (const k of row.keys) keys.createEl('kbd', { text: k });
-    }
 
     // 结构 / 分支线选择浮层（由左栏结构图标展开，浮在图标右侧）
     this.structurePanelEl = structureWrap.createDiv({
