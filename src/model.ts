@@ -2,7 +2,7 @@
 // 所有变更函数都返回新文档（不可变），视图用旧引用当撤销快照。
 //
 // 数据格式（.mind）：
-//   { "format": "obsidian-mind", "version": 1, "root": { id, text, collapsed?, children: [...] } }
+//   { "format": "obsidian-mind", "version": 1, "root": { id, text, collapsed?, done?, icon?, children: [...] } }
 // 一张图 = 一棵大纲树。导图是这棵树按层级自动排布出来的投影，不存坐标。
 
 export const MIND_FORMAT = 'obsidian-mind' as const;
@@ -16,6 +16,8 @@ export interface MindNode {
   collapsed?: boolean;
   /** 删除线（可选，默认无）。只影响样式，不影响层级与文字 */
   done?: boolean;
+  /** 节点前置图标 id（可选；内置彩色 SVG 图标，非文字/emoji） */
+  icon?: string;
   children: MindNode[];
 }
 
@@ -65,6 +67,7 @@ function sanitizeNode(raw: unknown, seen: Set<string>): MindNode {
   const node: MindNode = { id, text, children };
   if (obj.collapsed === true) node.collapsed = true;
   if (obj.done === true) node.done = true;
+  if (typeof obj.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(obj.icon)) node.icon = obj.icon;
   return node;
 }
 
@@ -124,6 +127,7 @@ export interface FlatNode {
   parentId: string | null;
   hasChildren: boolean;
   collapsed: boolean;
+  icon?: string;
 }
 
 export function flattenVisible(doc: MindDoc): FlatNode[] {
@@ -136,6 +140,7 @@ export function flattenVisible(doc: MindDoc): FlatNode[] {
       parentId,
       hasChildren: node.children.length > 0,
       collapsed: node.collapsed === true,
+      icon: node.icon,
     });
     if (node.collapsed !== true) {
       for (const c of node.children) walk(c, depth + 1, node.id);
@@ -156,6 +161,7 @@ export function flattenAll(doc: MindDoc): FlatNode[] {
       parentId,
       hasChildren: node.children.length > 0,
       collapsed: node.collapsed === true,
+      icon: node.icon,
     });
     for (const c of node.children) walk(c, depth + 1, node.id);
   };
@@ -185,6 +191,25 @@ export function toggleDone(doc: MindDoc, id: string): MindDoc {
   if (!node) return doc;
   if (node.done) delete node.done;
   else node.done = true;
+  return next;
+}
+
+/** 设置/清除节点前置图标（传 null 清除）；支持多选批量 */
+export function setNodeIcon(doc: MindDoc, ids: string[], icon: string | null): MindDoc {
+  const wanted = icon && /^[a-z0-9-]{1,40}$/.test(icon) ? icon : null;
+  const targets = ids.filter((id) => {
+    const n = findNode(doc.root, id);
+    if (!n) return false;
+    return (n.icon ?? null) !== wanted;
+  });
+  if (targets.length === 0) return doc;
+  const next = cloneDoc(doc);
+  for (const id of targets) {
+    const node = findNode(next.root, id);
+    if (!node) continue;
+    if (wanted) node.icon = wanted;
+    else delete node.icon;
+  }
   return next;
 }
 

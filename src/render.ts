@@ -2,6 +2,12 @@
 // 模型布局在 model.ts，这里负责把布局画出来，以及导出 SVG / PNG。
 
 import type { LayoutResult, MindDoc, MindNode } from './model.ts';
+import {
+  NODE_ICON_GAP,
+  NODE_ICON_SIZE,
+  createNodeIconElement,
+  nodeIconSvgContent,
+} from './nodeIconData.ts';
 
 export const NODE_FONT_SIZE = 14;
 export const ROOT_FONT_SIZE = 15;
@@ -90,6 +96,8 @@ export interface NodeElParams {
   hiddenCount?: number;
   /** 删除线 */
   done?: boolean;
+  /** 前置图标 id */
+  icon?: string;
 }
 
 export function createNodeEl(p: NodeElParams): HTMLElement {
@@ -100,13 +108,25 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
 
   const body = document.createElement('div');
   body.classList.add('om-node-body');
+  let hasIcon = false;
+  if (p.icon) {
+    const iconSvg = createNodeIconElement(p.icon);
+    if (iconSvg) {
+      hasIcon = true;
+      const iconWrap = document.createElement('span');
+      iconWrap.classList.add('om-node-icon');
+      iconWrap.appendChild(iconSvg);
+      body.appendChild(iconWrap);
+    }
+  }
   const span = document.createElement('span');
   span.classList.add('om-node-text');
   const isEmpty = p.text.trim().length === 0;
   if (isEmpty) node.classList.add('is-empty');
   if (p.done) node.classList.add('is-done');
   span.textContent = isEmpty ? '空白' : p.text;
-  span.style.maxWidth = `${TEXT_MAX_WIDTH}px`;
+  const reserve = hasIcon ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
+  span.style.maxWidth = `${TEXT_MAX_WIDTH - reserve}px`;
   body.appendChild(span);
   node.appendChild(body);
 
@@ -307,12 +327,22 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     parts.push(
       `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${NODE_RADIUS}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`,
     );
-    const lines = wrapTextLines(text, Math.max(10, box.width - PAD_X * 2), `${fontSize}px ${EXPORT_FAMILY}`);
+    const iconInner = node?.icon ? nodeIconSvgContent(node.icon) : null;
+    const iconReserve = iconInner ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
+    if (iconInner) {
+      const iy = box.y + (box.height - NODE_ICON_SIZE) / 2;
+      parts.push(
+        `<svg x="${box.x + PAD_X}" y="${iy}" width="${NODE_ICON_SIZE}" height="${NODE_ICON_SIZE}" viewBox="0 0 16 16">${iconInner}</svg>`,
+      );
+    }
+    const textLeft = box.x + PAD_X + iconReserve;
+    const textWidth = Math.max(10, box.width - PAD_X * 2 - iconReserve);
+    const lines = wrapTextLines(text, textWidth, `${fontSize}px ${EXPORT_FAMILY}`);
     const lineH = fontSize * LINE_HEIGHT;
     const totalH = lines.length * lineH;
     const isDone = node?.done === true;
     const startY = box.y + box.height / 2 - totalH / 2 + lineH / 2;
-    const cx = box.x + box.width / 2;
+    const cx = textLeft + textWidth / 2;
     parts.push(
       `<text x="${cx}" y="${startY}" fill="${textColor}" font-size="${fontSize}" text-anchor="middle" dominant-baseline="central"${
         isDone ? ' text-decoration="line-through"' : ''

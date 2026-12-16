@@ -23,6 +23,7 @@ import {
   serializeMind,
   setCollapsed,
   setDone,
+  setNodeIcon,
   MindParseError,
   subtreeIds,
   toggleCollapse,
@@ -37,7 +38,8 @@ import {
 } from './render';
 import type { Rect } from './render';
 import { MIND_ICON_ID, icon } from './icons';
-import { EmojiPickerModal } from './emoji';
+import { IconPickerModal } from './iconPicker';
+import { createNodeIconElement } from './nodeIconData';
 import { joinVaultPath, sanitizeFileName } from './modals';
 
 export const VIEW_TYPE_MIND = 'obsidian-mind-view';
@@ -65,7 +67,7 @@ const HELP_ROWS: HelpRow[] = [
   { label: '划线', keys: ['F3'] },
   { label: '删除节点', keys: ['Delete'] },
   { label: '上下移动兄弟', keys: ['Alt', '↑↓'] },
-  { label: '插入 Emoji', keys: ['Ctrl/⌘', 'E'] },
+  { label: '设置节点图标', keys: ['Ctrl/⌘', 'E'] },
   { label: '拖动改层级', keys: ['拖节点'] },
   { label: '平移画布', keys: ['滚轮'] },
   { label: '缩放画布', keys: ['Ctrl/⌘', '滚轮'] },
@@ -383,7 +385,7 @@ export class MindFileView extends FileView {
     this.delBtn = mk('trash', '删除节点 (Delete)', () => this.deleteAction());
     this.indentBtn = mk('indent', '降级为上一个兄弟的子节点 (Cmd/Ctrl+])', () => this.indentAction());
     this.outdentBtn = mk('outdent', '提升一级 (Shift+Tab)', () => this.outdentAction());
-    mk('smile', '插入 Emoji (Cmd/Ctrl+E)', () => this.openEmojiPicker());
+    mk('tag', '设置节点图标 (Cmd/Ctrl+E)', () => this.openIconPicker());
     this.toolbarEl.createDiv({ cls: 'om-sep' });
     this.undoBtn = mk('undo', '撤销 (Cmd/Ctrl+Z)', () => this.undo());
     this.redoBtn = mk('redo', '重做 (Cmd/Ctrl+Shift+Z)', () => this.redo());
@@ -672,6 +674,7 @@ export class MindFileView extends FileView {
         collapsed: f.collapsed,
         hiddenCount: f.collapsed ? subtreeIds(node).size - 1 : undefined,
         done: node.done === true,
+        icon: node.icon,
       });
       if (this.selectedIds.has(f.id)) el.addClass('is-selected');
       this.nodesLayerEl.appendChild(el);
@@ -919,6 +922,14 @@ export class MindFileView extends FileView {
         row.createDiv({ cls: 'om-ol-dot' });
       }
 
+      if (f.icon) {
+        const iconSvg = createNodeIconElement(f.icon);
+        if (iconSvg) {
+          const iconWrap = row.createSpan({ cls: 'om-ol-icon' });
+          iconWrap.appendChild(iconSvg);
+        }
+      }
+
       const text = row.createDiv({ cls: 'om-ol-text' });
       text.contentEditable = 'true';
       text.dataset.id = f.id;
@@ -971,7 +982,7 @@ export class MindFileView extends FileView {
     if (mod && e.key.toLowerCase() === 'e') {
       e.preventDefault();
       this.setSelected(id);
-      this.openEmojiPicker();
+      this.openIconPicker();
       return;
     }
     if (e.key === 'F2') {
@@ -1569,11 +1580,11 @@ export class MindFileView extends FileView {
       );
       menu.addItem((item) =>
         item
-          .setTitle('插入 Emoji…')
-          .setIcon('smile')
+          .setTitle('设置图标…')
+          .setIcon('tag')
           .onClick(() => {
             this.setSelected(id);
-            this.openEmojiPicker();
+            this.openIconPicker();
           }),
       );
       menu.addItem((item) =>
@@ -1764,7 +1775,7 @@ export class MindFileView extends FileView {
     }
     if (mod && e.key.toLowerCase() === 'e') {
       e.preventDefault();
-      this.openEmojiPicker();
+      this.openIconPicker();
       return;
     }
 
@@ -1878,20 +1889,21 @@ export class MindFileView extends FileView {
     if (next) this.setSelected(next.id);
   }
 
-  /** 在选中节点文字开头插入 emoji（Cmd/Ctrl+E / 工具栏 / 右键），作为节点前导图标 */
-  private openEmojiPicker(): void {
+  /** 给选中节点设置/移除前置图标（独立字段，非 emoji 文本）；多选可批量 */
+  private openIconPicker(): void {
     const ids = this.selectionIds();
-    const target = ids.length === 1 ? ids[0] : this.selectedId;
-    if (!target) return;
-    const node = findNode(this.doc.root, target);
-    if (!node) return;
-    new EmojiPickerModal(this.app, (emoji) => {
-      const base = node.text;
-      const sep = base.length > 0 && !/^\s/.test(base) ? ' ' : '';
-      const next = updateText(this.doc, target, `${emoji}${sep}${base}`);
-      if (next !== this.doc) this.commit(next);
-      if (this.mode === 'map') this.mapAreaEl.focus();
-      else this.focusOutlineNode(target);
+    if (ids.length === 0) return;
+    const primary =
+      this.selectedId && ids.includes(this.selectedId) ? this.selectedId : ids[0];
+    const current = findNode(this.doc.root, primary)?.icon ?? null;
+    new IconPickerModal(this.app, {
+      current,
+      onPick: (icon) => {
+        const next = setNodeIcon(this.doc, ids, icon);
+        if (next !== this.doc) this.commit(next);
+        if (this.mode === 'map') this.mapAreaEl.focus();
+        else this.focusOutlineNode(primary);
+      },
     }).open();
   }
 
@@ -2307,6 +2319,7 @@ export class MindFileView extends FileView {
           hasChildren: n.children.length > 0,
           collapsed: false,
           done: n.done === true,
+          icon: n.icon,
         });
         layer.appendChild(el);
         const w = el.offsetWidth;

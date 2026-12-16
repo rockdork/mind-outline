@@ -19,6 +19,7 @@ import {
   updateText,
   toggleDone,
   setDone,
+  setNodeIcon,
   toggleCollapse,
   flattenVisible,
   flattenAll,
@@ -153,6 +154,23 @@ test('删除线：setDone 可批量设置与取反', () => {
   const off = setDone(on, [a], false);
   assert.equal(findNode(off.root, a)?.done, undefined);
   assert.equal(findNode(off.root, b)?.done, true);
+});
+
+test('节点图标：设置 / 批量 / 清除 / 往返保留 / 解析忽略非法值', () => {
+  const { doc, a, b } = seed();
+  const set = setNodeIcon(doc, [a, b], 'flag-red');
+  assert.equal(findNode(set.root, a)?.icon, 'flag-red');
+  assert.equal(findNode(set.root, b)?.icon, 'flag-red');
+  assert.equal(setNodeIcon(set, [a], 'flag-red'), set, '已是目标图标时返回同一引用');
+  const cleared = setNodeIcon(set, [a], null);
+  assert.equal(findNode(cleared.root, a)?.icon, undefined);
+  assert.equal(findNode(cleared.root, b)?.icon, 'flag-red');
+  const round = parseMind(serializeMind(set)).doc;
+  assert.equal(findNode(round.root, a)?.icon, 'flag-red');
+  const bad = parseMind(
+    JSON.stringify({ root: { text: '根', icon: 'Bad Icon!', children: [] } }),
+  ).doc;
+  assert.equal(bad.root.icon, undefined);
 });
 
 test('删除线：序列化后能往返保留', () => {
