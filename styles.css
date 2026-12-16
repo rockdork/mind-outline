@@ -1,43 +1,86 @@
 /* ===================== Mind 思维导图 ===================== */
 
 .om-root {
-  --om-bg: #f7f7f8;
-  --om-edge: #b8bcc4;
+  /* 浅色主题：冷调纸面 + 克制的靛蓝强调 */
+  --om-bg: #f5f6fa;
+  --om-grid-dot: rgba(82, 100, 138, 0.13);
+  --om-surface: #ffffff;
+  --om-surface-2: #f1f3f8;
+  --om-border: #e3e7ef;
+  --om-edge: #9faac0;
   --om-node-bg: #ffffff;
-  --om-node-border: #d8dbe0;
-  --om-text: #24292f;
-  --om-root-bg: #6c5ce7;
+  --om-node-border: #dfe4ee;
+  --om-node-border-hover: #c5cee0;
+  --om-text: #1f2637;
+  --om-text-muted: #5d6980;
+  --om-accent: #5b6cf5;
+  --om-accent-hover: #4c5ce3;
+  --om-accent-soft: rgba(91, 108, 245, 0.18);
+  --om-accent-softer: rgba(91, 108, 245, 0.09);
+  --om-root-bg: #5b6cf5;
+  --om-root-bg-2: #7b5cff;
+  --om-root-grad: linear-gradient(135deg, #5b6cf5 0%, #7b5cff 100%);
   --om-root-text: #ffffff;
+  --om-shadow-node: 0 1px 2px rgba(23, 33, 56, 0.06), 0 4px 12px rgba(23, 33, 56, 0.05);
+  --om-shadow-node-hover: 0 2px 6px rgba(23, 33, 56, 0.08), 0 8px 20px rgba(23, 33, 56, 0.07);
+  --om-shadow-root: 0 6px 18px rgba(91, 108, 245, 0.28), 0 1px 2px rgba(23, 33, 56, 0.12);
+  --om-shadow-root-hover: 0 8px 24px rgba(91, 108, 245, 0.34), 0 2px 4px rgba(23, 33, 56, 0.12);
+  --om-dock-bg: rgba(255, 255, 255, 0.86);
+  --om-dock-border: rgba(214, 221, 235, 0.9);
+  --om-dock-shadow: 0 10px 30px rgba(25, 38, 72, 0.14), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  --om-row-hover: rgba(91, 108, 245, 0.07);
 
-  --om-export-bg: #f7f7f8;
-  --om-export-edge: #b8bcc4;
+  --om-export-bg: #f5f6fa;
+  --om-export-edge: #9faac0;
   --om-export-node-bg: #ffffff;
-  --om-export-node-border: #d8dbe0;
-  --om-export-text: #24292f;
-  --om-export-root-bg: #6c5ce7;
+  --om-export-node-border: #dfe4ee;
+  --om-export-text: #1f2637;
+  --om-export-root-bg: #5b6cf5;
   --om-export-root-text: #ffffff;
 
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  color: var(--om-text);
 }
 
 .theme-dark .om-root {
-  --om-bg: #1c1c20;
-  --om-edge: #7e8796;
-  --om-node-bg: #2a2b31;
-  --om-node-border: #3b3d45;
-  --om-text: #e8e8ea;
-  --om-root-bg: #7b6bf0;
+  /* 深色主题：深石板底 + 提亮描边与节点层次 */
+  --om-bg: #14161d;
+  --om-grid-dot: rgba(148, 163, 196, 0.1);
+  --om-surface: #20232d;
+  --om-surface-2: #181b23;
+  --om-border: #303543;
+  --om-edge: #5c677d;
+  --om-node-bg: #20232d;
+  --om-node-border: #343a49;
+  --om-node-border-hover: #4a5266;
+  --om-text: #e9ecf4;
+  --om-text-muted: #9aa4ba;
+  --om-accent: #7d8bff;
+  --om-accent-hover: #98a3ff;
+  --om-accent-soft: rgba(125, 139, 255, 0.25);
+  --om-accent-softer: rgba(125, 139, 255, 0.12);
+  --om-root-bg: #6270ff;
+  --om-root-bg-2: #8d6cff;
+  --om-root-grad: linear-gradient(135deg, #5f6ef5 0%, #8d6cff 100%);
   --om-root-text: #ffffff;
+  --om-shadow-node: 0 1px 2px rgba(0, 0, 0, 0.28), 0 6px 16px rgba(0, 0, 0, 0.22);
+  --om-shadow-node-hover: 0 2px 6px rgba(0, 0, 0, 0.34), 0 10px 24px rgba(0, 0, 0, 0.28);
+  --om-shadow-root: 0 8px 22px rgba(72, 86, 255, 0.3), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --om-shadow-root-hover: 0 10px 28px rgba(82, 96, 255, 0.38), 0 2px 6px rgba(0, 0, 0, 0.32);
+  --om-dock-bg: rgba(28, 31, 41, 0.88);
+  --om-dock-border: rgba(64, 71, 92, 0.85);
+  --om-dock-shadow: 0 12px 34px rgba(0, 0, 0, 0.46), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
+  --om-row-hover: rgba(140, 155, 255, 0.09);
 
-  --om-export-bg: #1c1c20;
-  --om-export-edge: #7e8796;
-  --om-export-node-bg: #2a2b31;
-  --om-export-node-border: #3b3d45;
-  --om-export-text: #e8e8ea;
-  --om-export-root-bg: #7b6bf0;
+  --om-export-bg: #14161d;
+  --om-export-edge: #5c677d;
+  --om-export-node-bg: #20232d;
+  --om-export-node-border: #343a49;
+  --om-export-text: #e9ecf4;
+  --om-export-root-bg: #6270ff;
   --om-export-root-text: #ffffff;
 }
 
@@ -49,8 +92,9 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--background-modifier-border);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--om-border);
+  background: var(--om-surface);
   flex: 0 0 auto;
 }
 
@@ -64,8 +108,8 @@
 
 .om-help:hover .om-help-btn,
 .om-help:focus-within .om-help-btn {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
+  background: var(--om-surface-2);
+  color: var(--om-accent);
 }
 
 .om-help-panel {
@@ -93,11 +137,13 @@
   position: relative;
   width: 460px;
   max-width: min(460px, calc(100vw - 48px));
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary-alt, var(--background-secondary));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--om-dock-border);
+  background: var(--om-dock-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: var(--om-dock-shadow);
 }
 
 .om-help-card::before {
@@ -108,9 +154,9 @@
   width: 9px;
   height: 9px;
   transform: rotate(45deg);
-  background: var(--background-primary-alt, var(--background-secondary));
-  border-left: 1px solid var(--background-modifier-border);
-  border-top: 1px solid var(--background-modifier-border);
+  background: var(--om-surface);
+  border-left: 1px solid var(--om-dock-border);
+  border-top: 1px solid var(--om-dock-border);
 }
 
 .om-help-head {
@@ -119,19 +165,20 @@
   justify-content: space-between;
   padding-bottom: 8px;
   margin-bottom: 6px;
-  border-bottom: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--om-border);
 }
 
 .om-help-title {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: var(--text-normal);
+  color: var(--om-text);
 }
 
 .om-help-sub {
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--om-text-muted);
+  opacity: 0.75;
 }
 
 .om-help-grid {
@@ -147,7 +194,7 @@
   gap: 10px;
   min-height: 26px;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--om-text-muted);
 }
 
 .om-help-label {
@@ -166,19 +213,19 @@
   font-size: 10.5px;
   line-height: 1;
   padding: 3px 5px;
-  border-radius: 4px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  color: var(--text-muted);
-  box-shadow: 0 1px 0 var(--background-modifier-border);
+  border-radius: 5px;
+  border: 1px solid var(--om-border);
+  background: var(--om-surface-2);
+  color: var(--om-text-muted);
+  box-shadow: 0 1px 0 var(--om-border);
   white-space: nowrap;
 }
 
 .om-sep {
   width: 1px;
   height: 18px;
-  margin: 0 6px;
-  background: var(--background-modifier-border);
+  margin: 0 5px;
+  background: var(--om-border);
 }
 
 .om-tbtn {
@@ -189,21 +236,33 @@
   height: 30px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--om-text-muted);
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease;
 }
 
 .om-tbtn:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
+  background: var(--om-surface-2);
+  color: var(--om-text);
+}
+
+.om-tbtn:active {
+  transform: scale(0.94);
+}
+
+.om-tbtn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--om-accent-soft);
+  color: var(--om-accent);
 }
 
 .om-tbtn:disabled {
   opacity: 0.35;
   cursor: default;
   background: transparent;
+  transform: none;
 }
 
 .om-ic {
@@ -217,7 +276,7 @@
   padding: 0 6px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-faint);
+  color: var(--om-text-muted);
 }
 
 /* ---------------- 主体 ---------------- */
@@ -226,13 +285,16 @@
   position: relative;
   flex: 1 1 auto;
   overflow: hidden;
+  background: var(--om-bg);
 }
 
 .om-map {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--background-primary);
+  background-color: var(--om-bg);
+  background-image: radial-gradient(circle, var(--om-grid-dot) 1px, transparent 1.2px);
+  background-size: 22px 22px;
   cursor: default;
   outline: none;
 }
@@ -240,10 +302,10 @@
 .om-marquee {
   position: absolute;
   z-index: 5;
-  border: 1px solid var(--interactive-accent);
-  background: var(--interactive-accent);
+  border: 1px solid var(--om-accent);
+  background: var(--om-accent);
   opacity: 0.14;
-  border-radius: 2px;
+  border-radius: 4px;
   pointer-events: none;
 }
 
@@ -267,7 +329,7 @@
 
 .om-edge {
   stroke: var(--om-edge);
-  stroke-width: 1.6px;
+  stroke-width: 1.5px;
   fill: none;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -288,26 +350,32 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 4px;
-  border-radius: 11px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  background: color-mix(in srgb, var(--background-secondary) 88%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  padding: 5px;
+  border-radius: 13px;
+  border: 1px solid var(--om-dock-border);
+  background: var(--om-dock-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: var(--om-dock-shadow);
 }
 
 .om-zoom-dock .om-tbtn {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: 8px;
 }
 
 .om-zoom-dock .om-zoom-label {
   width: auto;
   min-width: 48px;
   height: 28px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--om-text-muted);
+}
+
+.om-zoom-dock .om-zoom-label:hover {
+  color: var(--om-text);
 }
 
 /* 节点操作浮窗（选中/聚焦节点后悬浮在画布底部） */
@@ -321,16 +389,21 @@
   align-items: center;
   gap: 2px;
   max-width: calc(100% - 32px);
-  padding: 4px 6px;
+  padding: 5px 7px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-radius: 12px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  background: color-mix(in srgb, var(--background-secondary) 90%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  border-radius: 14px;
+  border: 1px solid var(--om-dock-border);
+  background: var(--om-dock-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: var(--om-dock-shadow);
+  animation: om-dock-in 0.16s ease-out;
+}
+
+@keyframes om-dock-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 
 .om-node-dock::-webkit-scrollbar { display: none; }
@@ -340,31 +413,37 @@ button.om-dock-btn {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   box-shadow: none;
-  color: var(--text-muted);
+  color: var(--om-text-muted);
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease;
 }
 
 button.om-dock-btn:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
+  background: var(--om-surface-2);
+  color: var(--om-text);
+}
+
+button.om-dock-btn:active {
+  transform: scale(0.92);
 }
 
 button.om-dock-btn.is-active {
-  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
-  color: var(--interactive-accent);
+  background: var(--om-accent-softer);
+  color: var(--om-accent);
 }
 
 button.om-dock-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.32;
   cursor: default;
   background: transparent;
+  transform: none;
 }
 
 .om-dock-btn svg { width: 16px; height: 16px; }
@@ -374,7 +453,7 @@ button.om-dock-btn:disabled {
   width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: var(--background-modifier-border);
+  background: var(--om-border);
 }
 
 button.om-dock-swatch {
@@ -384,17 +463,18 @@ button.om-dock-swatch {
   margin: 0 2px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  box-shadow: none;
+  border: 1px solid rgba(15, 25, 50, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
   cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 button.om-dock-swatch:hover {
-  transform: scale(1.12);
+  transform: scale(1.14);
 }
 
 button.om-dock-swatch.is-active {
-  box-shadow: 0 0 0 2px var(--background-secondary), 0 0 0 4px var(--interactive-accent);
+  box-shadow: 0 0 0 2px var(--om-surface), 0 0 0 4px var(--om-accent);
 }
 
 .om-sw-yellow { background: #ffe58a; }
@@ -417,20 +497,20 @@ button.om-dock-swatch.is-active {
   height: 18px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-  color: var(--text-muted);
+  border: 1px solid var(--om-node-border-hover);
+  background: var(--om-surface);
+  color: var(--om-text-muted);
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 6px rgba(20, 32, 60, 0.14);
   cursor: pointer;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   z-index: 2;
-  transition: opacity 0.12s ease, transform 0.12s ease, background 0.12s ease,
-    border-color 0.12s ease, color 0.12s ease;
+  transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease,
+    border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .om-node.is-primary .om-quick {
@@ -446,10 +526,10 @@ button.om-dock-swatch.is-active {
 }
 
 .om-node button.om-quick:hover {
-  background: var(--interactive-accent);
-  border-color: var(--interactive-accent);
-  color: var(--text-on-accent);
-  box-shadow: none;
+  background: var(--om-accent);
+  border-color: var(--om-accent);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px var(--om-accent-soft);
 }
 
 .om-node button.om-quick.om-quick-add {
@@ -468,9 +548,9 @@ button.om-dock-swatch.is-active {
   width: 16px;
   height: 16px;
   font-size: 11px;
-  background: transparent;
-  border: 1px dashed var(--text-faint);
-  color: var(--text-faint);
+  background: var(--om-bg);
+  border: 1px dashed color-mix(in srgb, var(--om-accent) 45%, var(--om-node-border));
+  color: var(--om-text-muted);
   box-shadow: none;
 }
 
@@ -494,10 +574,11 @@ button.om-dock-swatch.is-active {
 
 .om-node button.om-quick.om-quick-above:hover,
 .om-node button.om-quick.om-quick-below:hover {
-  background: var(--background-primary);
+  background: var(--om-accent);
   border-style: solid;
-  border-color: var(--interactive-accent);
-  color: var(--interactive-accent);
+  border-color: var(--om-accent);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px var(--om-accent-soft);
 }
 
 /* ---------------- 节点 ---------------- */
@@ -506,7 +587,7 @@ button.om-dock-swatch.is-active {
   position: absolute;
   display: inline-block;
   width: max-content;
-  max-width: 266px;
+  max-width: 274px;
   cursor: pointer;
   user-select: none;
 }
@@ -516,15 +597,15 @@ button.om-dock-swatch.is-active {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 7px 13px;
-  border-radius: 9px;
+  padding: 8px 14px;
+  border-radius: 10px;
   background: var(--om-node-bg);
   border: 1px solid var(--om-node-border);
   color: var(--om-text);
   font-size: 14px;
-  line-height: 1.4;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  line-height: 1.45;
+  box-shadow: var(--om-shadow-node);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
 .om-node-text {
@@ -536,23 +617,26 @@ button.om-dock-swatch.is-active {
 }
 
 .om-node:hover .om-node-body {
-  border-color: var(--interactive-accent);
+  border-color: var(--om-node-border-hover);
+  box-shadow: var(--om-shadow-node-hover);
 }
 
 .om-node.is-selected .om-node-body {
-  border-color: var(--interactive-accent);
-  box-shadow: 0 0 0 2px var(--interactive-accent-hover, var(--interactive-accent));
+  border-color: var(--om-accent);
+  box-shadow: 0 0 0 3px var(--om-accent-soft), var(--om-shadow-node);
 }
 
 .om-node.is-empty .om-node-body {
-  min-width: 88px;
+  min-width: 96px;
   border-style: dashed;
-  background: transparent;
+  border-color: var(--om-node-border);
+  background: color-mix(in srgb, var(--om-surface) 42%, transparent);
   box-shadow: none;
 }
 
 .om-node.is-empty .om-node-text {
-  color: var(--text-faint);
+  color: var(--om-text-muted);
+  opacity: 0.65;
   font-weight: 400;
 }
 
@@ -580,7 +664,7 @@ button.om-dock-swatch.is-active {
   align-items: center;
   justify-content: center;
   width: 16px;
-  height: 20px;
+  height: 22px;
 }
 
 .om-node.is-bold .om-node-text {
@@ -601,7 +685,8 @@ button.om-dock-swatch.is-active {
 .om-node.is-done .om-node-text {
   text-decoration-line: line-through;
   text-decoration-thickness: 1.5px;
-  color: var(--text-faint);
+  color: var(--om-text-muted);
+  opacity: 0.78;
   font-weight: 400;
 }
 
@@ -630,11 +715,25 @@ button.om-dock-swatch.is-active {
 }
 
 .om-node.is-root .om-node-body {
-  background: var(--om-root-bg);
-  border-color: var(--om-root-bg);
+  padding: 9px 16px;
+  border-radius: 11px;
+  background: var(--om-root-grad);
+  border-color: transparent;
   color: var(--om-root-text);
   font-weight: 600;
   font-size: 15px;
+  box-shadow: var(--om-shadow-root);
+}
+
+.om-node.is-root:hover .om-node-body {
+  border-color: transparent;
+  box-shadow: var(--om-shadow-root-hover);
+  filter: brightness(1.03);
+}
+
+.om-node.is-root.is-selected .om-node-body {
+  border-color: transparent;
+  box-shadow: 0 0 0 3px var(--om-accent-soft), var(--om-shadow-root);
 }
 
 .om-node.is-dragging {
@@ -643,14 +742,15 @@ button.om-dock-swatch.is-active {
 }
 
 .om-node.is-drop-child .om-node-body {
-  border-color: var(--interactive-accent);
-  box-shadow: 0 0 0 2px var(--interactive-accent), 0 2px 10px rgba(0, 0, 0, 0.18);
+  border-color: var(--om-accent);
+  background: color-mix(in srgb, var(--om-accent) 8%, var(--om-node-bg));
+  box-shadow: 0 0 0 3px var(--om-accent-soft), var(--om-shadow-node-hover);
 }
 
 /* 作为兄弟插入：下方显示插入线（插入到目标之后） */
 .om-node.is-drop-sibling .om-node-body {
   position: relative;
-  border-color: var(--interactive-accent);
+  border-color: var(--om-accent);
 }
 
 .om-node.is-drop-sibling .om-node-body::after {
@@ -658,40 +758,43 @@ button.om-dock-swatch.is-active {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -7px;
+  bottom: -9px;
   height: 3px;
-  border-radius: 2px;
-  background: var(--interactive-accent);
+  border-radius: 999px;
+  background: var(--om-accent);
+  box-shadow: 0 0 0 2px var(--om-accent-soft);
 }
 
-/* 收起 / 展开按钮（参考幕布：悬浮才出现；收起时常显数量） */
-.om-collapse {
+/* 收起 / 展开按钮（分叉点；悬浮才出现；收起时常显数量） */
+.om-node button.om-collapse {
   position: absolute;
   top: 50%;
   left: 100%;
   transform: translate(-50%, -50%);
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
-  border: 1px solid var(--om-node-border);
-  background: var(--background-primary);
-  color: var(--text-muted);
+  border-radius: 999px;
+  border: 1px solid var(--om-border);
+  background: var(--om-surface);
+  color: var(--om-text-muted);
   font-size: 10px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(20, 32, 60, 0.13);
   cursor: pointer;
   z-index: 1;
   opacity: 0;
-  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+  transition: opacity 0.14s ease, background 0.14s ease, color 0.14s ease,
+    border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
 }
 
 /* 悬浮桥接：从分叉按钮向左延伸到父节点右边缘，鼠标移过去不会中途消失 */
-.om-collapse::before {
+.om-node button.om-collapse::before {
   content: '';
   position: absolute;
   top: -6px;
@@ -700,37 +803,29 @@ button.om-dock-swatch.is-active {
   width: var(--om-bridge, 22px);
 }
 
-.om-node:hover .om-collapse,
-.om-node.is-selected .om-collapse,
-.om-node.is-collapsed .om-collapse,
-.om-collapse.is-collapsed,
-.om-collapse:focus-visible {
+.om-node:hover button.om-collapse,
+.om-node.is-selected button.om-collapse,
+.om-node.is-collapsed button.om-collapse,
+.om-node button.om-collapse.is-collapsed,
+.om-node button.om-collapse:focus-visible {
   opacity: 1;
 }
 
-/* 收起态：圆点用强调色，未悬浮也一眼可见 */
-.om-collapse.is-collapsed {
-  background: var(--background-secondary-alt, var(--background-primary));
-  border-color: var(--interactive-accent);
-  color: var(--interactive-accent);
+/* 收起态：强调色描边，未悬浮也一眼可见 */
+.om-node button.om-collapse.is-collapsed {
+  background: var(--om-surface);
+  border-color: var(--om-accent);
+  color: var(--om-accent);
   font-weight: 700;
+  box-shadow: 0 2px 8px var(--om-accent-soft);
 }
 
-.om-collapse:hover {
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-  border-color: var(--interactive-accent);
-}
-
-.om-node.is-root .om-collapse {
-  background: var(--om-root-bg);
-  color: var(--om-root-text);
-  border-color: var(--om-root-text);
-}
-
-.om-node.is-root .om-collapse:hover {
-  background: var(--om-root-text);
-  color: var(--om-root-bg);
+.om-node button.om-collapse:hover {
+  background: var(--om-accent);
+  color: #ffffff;
+  border-color: var(--om-accent);
+  box-shadow: 0 2px 10px var(--om-accent-soft);
+  transform: translate(-50%, -50%) scale(1.06);
 }
 
 /* 编辑输入框 */
@@ -738,25 +833,25 @@ button.om-dock-swatch.is-active {
   position: absolute;
   box-sizing: border-box;
   margin: 0;
-  padding: 7px 13px;
-  border-radius: 9px;
-  border: 1px solid var(--interactive-accent);
-  background: var(--background-primary);
-  color: var(--text-normal);
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--om-accent);
+  background: var(--om-surface);
+  color: var(--om-text);
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.45;
   font-family: inherit;
   outline: none;
   box-shadow: none;
   z-index: 5;
 }
 
-/* 覆盖主题对 input:focus 的粗描边 / 光圈，保持 1px 细边框 */
+/* 保持 1px 细边框，只留一圈很淡的强调色光晕 */
 .om-node-input:focus,
 .om-node-input:focus-visible {
-  border: 1px solid var(--interactive-accent);
+  border: 1px solid var(--om-accent);
   outline: none;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 0 0 3px var(--om-accent-soft);
 }
 
 /* ---------------- 大纲视图 ---------------- */
@@ -765,21 +860,25 @@ button.om-dock-swatch.is-active {
   position: absolute;
   inset: 0;
   overflow: auto;
-  padding: 10px 8px 60px;
+  padding: 14px 12px 78px;
+  background: var(--om-bg);
   outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--om-border) transparent;
 }
 
 .om-ol-row {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: 6px;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 8px;
   position: relative;
+  transition: background 0.12s ease;
 }
 
 .om-ol-row:hover {
-  background: var(--background-modifier-hover);
+  background: var(--om-row-hover);
 }
 
 /* 选中/聚焦行不加特殊底色或强调条，只保留文字光标 */
@@ -789,14 +888,14 @@ button.om-dock-swatch.is-active {
 }
 
 .om-ol-row.is-selected:hover {
-  background: var(--background-modifier-hover);
+  background: var(--om-row-hover);
 }
 
 /* 用元素+类压过 Obsidian 全局 button 的浅色方块样式 */
 .om-ol-row button.om-ol-toggle {
   flex: 0 0 auto;
   width: 16px;
-  height: 20px;
+  height: 22px;
   padding: 0;
   margin-top: 1px;
   display: inline-flex;
@@ -806,8 +905,8 @@ button.om-dock-swatch.is-active {
   border-radius: 4px;
   background: transparent;
   box-shadow: none;
-  color: var(--text-faint);
-  opacity: 0.75;
+  color: var(--om-text-muted);
+  opacity: 0.65;
   cursor: pointer;
   transition: opacity 0.12s ease, color 0.12s ease;
 }
@@ -815,15 +914,15 @@ button.om-dock-swatch.is-active {
 .om-ol-row button.om-ol-toggle:hover {
   background: transparent;
   box-shadow: none;
-  color: var(--text-muted);
+  color: var(--om-accent);
   opacity: 1;
 }
 
 /* 展开态：平时显示小圆点占位（同叶子节点标记），鼠标悬浮该行才切换成箭头；收起态常显箭头 */
 .om-ol-row button.om-ol-toggle.is-expanded {
-  opacity: 1;
   visibility: visible;
-  color: var(--text-faint);
+  color: var(--om-text-muted);
+  opacity: 0.5;
 }
 
 .om-ol-row button.om-ol-toggle.is-expanded::before {
@@ -840,8 +939,8 @@ button.om-dock-swatch.is-active {
 }
 
 .om-ol-row:hover button.om-ol-toggle.is-expanded {
-  opacity: 0.75;
-  color: var(--text-faint);
+  opacity: 1;
+  color: var(--om-accent);
 }
 
 .om-ol-row:hover button.om-ol-toggle.is-expanded::before {
@@ -854,7 +953,7 @@ button.om-dock-swatch.is-active {
 
 .om-ol-row button.om-ol-toggle.is-collapsed {
   opacity: 1;
-  color: var(--text-muted);
+  color: var(--om-accent);
 }
 
 .om-ol-toggle svg {
@@ -870,7 +969,7 @@ button.om-dock-swatch.is-active {
 .om-ol-dot {
   flex: 0 0 auto;
   width: 16px;
-  height: 20px;
+  height: 22px;
   position: relative;
 }
 
@@ -882,17 +981,22 @@ button.om-dock-swatch.is-active {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--text-faint);
+  background: var(--om-node-border-hover);
+  transition: background 0.12s ease;
+}
+
+.om-ol-row:hover .om-ol-dot::before {
+  background: var(--om-accent);
 }
 
 .om-ol-text {
   flex: 1 1 auto;
   min-width: 4px;
-  padding: 1px 4px;
-  border-radius: 4px;
+  padding: 2px 5px;
+  border-radius: 5px;
   font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-normal);
+  line-height: 1.55;
+  color: var(--om-text);
   outline: none;
   white-space: pre-wrap;
   word-break: break-word;
@@ -900,7 +1004,8 @@ button.om-dock-swatch.is-active {
 
 .om-ol-text:empty::before {
   content: '空节点';
-  color: var(--text-faint);
+  color: var(--om-text-muted);
+  opacity: 0.6;
 }
 
 .om-ol-text.is-bold { font-weight: 700; }
@@ -911,7 +1016,8 @@ button.om-dock-swatch.is-active {
 }
 .om-ol-text.is-done {
   text-decoration-line: line-through;
-  color: var(--text-faint);
+  color: var(--om-text-muted);
+  opacity: 0.78;
 }
 .om-ol-text.is-done.is-underline { text-decoration-line: underline line-through; }
 
@@ -931,11 +1037,13 @@ button.om-dock-swatch.is-active {
 .om-hint.is-error {
   display: block;
   flex: 0 0 auto;
-  padding: 8px 14px;
+  margin: 0 12px 10px;
+  padding: 9px 12px;
   font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--text-error) 30%, transparent);
   color: var(--text-error);
-  border-top: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--text-error) 8%, transparent);
 }
 
 /* ---------------- 弹窗（图标选择器） ---------------- */

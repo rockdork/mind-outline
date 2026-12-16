@@ -11,11 +11,13 @@ import {
 
 export const NODE_FONT_SIZE = 14;
 export const ROOT_FONT_SIZE = 15;
-export const LINE_HEIGHT = 1.4;
+export const LINE_HEIGHT = 1.45;
 export const PAD_X = 14;
+export const ROOT_PAD_X = 16;
 export const PAD_Y = 8;
 export const TEXT_MAX_WIDTH = 240;
-export const NODE_RADIUS = 9;
+export const NODE_RADIUS = 10;
+export const ROOT_RADIUS = 11;
 
 // 离屏 canvas，仅用于测量文字宽度（导出时按同样规则换行）
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -337,7 +339,7 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const from = layout.boxes.get(fromId);
     if (!from) continue;
     const d = buildEdgePaths(from, kids).join(' ');
-    parts.push(`<path d="${d}" stroke="${theme.edge}" stroke-width="1.6"/>`);
+    parts.push(`<path d="${d}" stroke="${theme.edge}" stroke-width="1.5"/>`);
   }
   parts.push('</g>');
 
@@ -356,19 +358,20 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const stroke = isRoot ? theme.rootFill : theme.nodeStroke;
     const textColor = isRoot ? theme.rootText : theme.text;
     const fontSize = isRoot ? ROOT_FONT_SIZE : NODE_FONT_SIZE;
+    const padX = isRoot ? ROOT_PAD_X : PAD_X;
     parts.push(
-      `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${NODE_RADIUS}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`,
+      `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${isRoot ? ROOT_RADIUS : NODE_RADIUS}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`,
     );
     const iconInner = node?.icon ? nodeIconSvgContent(node.icon) : null;
     const iconReserve = iconInner ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
     if (iconInner) {
       const iy = box.y + (box.height - NODE_ICON_SIZE) / 2;
       parts.push(
-        `<svg x="${box.x + PAD_X}" y="${iy}" width="${NODE_ICON_SIZE}" height="${NODE_ICON_SIZE}" viewBox="0 0 16 16">${iconInner}</svg>`,
+        `<svg x="${box.x + padX}" y="${iy}" width="${NODE_ICON_SIZE}" height="${NODE_ICON_SIZE}" viewBox="0 0 16 16">${iconInner}</svg>`,
       );
     }
-    const textLeft = box.x + PAD_X + iconReserve;
-    const textWidth = Math.max(10, box.width - PAD_X * 2 - iconReserve);
+    const textLeft = box.x + padX + iconReserve;
+    const textWidth = Math.max(10, box.width - padX * 2 - iconReserve);
     const isBold = node?.bold === true;
     const isItalic = node?.italic === true;
     const isUnderline = node?.underline === true;
