@@ -1,7 +1,5 @@
 // 内联 SVG 图标（Lucide 线性风格），用 currentColor 跟随主题。
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 const ICON_PATHS = {
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   minus: '<path d="M5 12h14"/>',
@@ -62,17 +60,19 @@ export const MIND_ICON_SVG =
   '</svg>';
 
 export function icon(name: IconName, extraClass?: string): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  svg.classList.add('om-ic');
-  if (extraClass) for (const c of extraClass.split(' ')) if (c) svg.classList.add(c);
+  const svg = createSvg('svg', {
+    cls: extraClass ? `om-ic ${extraClass}` : 'om-ic',
+    attr: {
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.8,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    },
+  });
   // 用 DOMParser 解析静态 SVG 片段，避免 innerHTML
   const markup = ICON_PATHS[name] ?? '';
   if (markup) {

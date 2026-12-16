@@ -2,11 +2,11 @@ import {
   Notice,
   Plugin,
   PluginSettingTab,
-  Setting,
   TFile,
   addIcon,
   normalizePath,
 } from 'obsidian';
+import type { SettingDefinitionItem } from 'obsidian';
 import { MIND_EXTENSION, VIEW_TYPE_MIND, MindFileView } from './view';
 import { MIND_ICON_ID, MIND_ICON_SVG } from './icons';
 import { createDoc, serializeMind } from './model';
@@ -170,14 +170,24 @@ export default class MindPlugin extends Plugin {
   private getActiveMind(): MindFileView | null {
     const view = this.app.workspace.getActiveViewOfType(MindFileView);
     if (view instanceof MindFileView) return view;
-    const leaf = this.app.workspace.activeLeaf;
-    if (leaf?.view instanceof MindFileView) return leaf.view;
+    // 焦点不在 .mind 视图上时（例如刚点了侧栏），退回到最近活跃的叶子里找
+    const recent = this.app.workspace.getMostRecentLeaf();
+    if (recent?.view instanceof MindFileView) return recent.view;
     return null;
   }
 
   async loadSettings(): Promise<void> {
-    const data = (await this.loadData()) as Partial<MindPluginSettings> | null;
-    this.settings = { ...DEFAULT_SETTINGS, ...(data ?? {}) };
+    // loadData() 返回 any：按字段类型收窄后再合并，避免把未知结构直接当设置用
+    const data: unknown = await this.loadData();
+    const next = { ...DEFAULT_SETTINGS };
+    if (data && typeof data === 'object') {
+      const rec = data as Record<string, unknown>;
+      if (typeof rec.newFileFolder === 'string') next.newFileFolder = rec.newFileFolder;
+      if (typeof rec.applyTemplateToBlank === 'boolean') {
+        next.applyTemplateToBlank = rec.applyTemplateToBlank;
+      }
+    }
+    this.settings = next;
   }
 
   async saveSettings(): Promise<void> {
@@ -187,7 +197,7 @@ export default class MindPlugin extends Plugin {
   private async openMindFile(file: TFile, newLeaf: boolean): Promise<void> {
     const leaf = this.app.workspace.getLeaf(newLeaf);
     await leaf.openFile(file);
-    this.app.workspace.revealLeaf(leaf);
+    await this.app.workspace.revealLeaf(leaf);
   }
 
   // -------------------------------------------------------------------------
@@ -321,34 +331,21 @@ class MindSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-    containerEl.createEl('h2', { text: 'Mind 思维导图 设置' });
-
-    new Setting(containerEl)
-      .setName('新建文件默认文件夹')
-      .setDesc('新建 .mind 文件时放到这个文件夹；留空表示库根目录。')
-      .addText((text) =>
-        text
-          .setPlaceholder('例如 导图/')
-          .setValue(this.plugin.settings.newFileFolder)
-          .onChange(async (value) => {
-            this.plugin.settings.newFileFolder = value;
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName('空文件默认显示根节点')
-      .setDesc('打开一个空的 .mind 文件时，直接显示「中心主题」根节点（首次编辑后才写入文件）。')
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.applyTemplateToBlank)
-          .onChange(async (value) => {
-            this.plugin.settings.applyTemplateToBlank = value;
-            await this.plugin.saveSettings();
-          }),
-      );
+  /**
+   * 声明式设置（Obsidian 1.13+）：可被设置面板的搜索索引到，值自动读写 plugin.settings。
+   */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      {
+        name: '新建文件默认文件夹',
+        desc: '新建 .mind 文件时放到这个文件夹；留空表示库根目录。',
+        control: { type: 'text', key: 'newFileFolder', placeholder: '例如 导图/' },
+      },
+      {
+        name: '空文件默认显示根节点',
+        desc: '打开一个空的 .mind 文件时，直接显示「中心主题」根节点（首次编辑后才写入文件）。',
+        control: { type: 'toggle', key: 'applyTemplateToBlank', defaultValue: true },
+      },
+    ];
   }
 }

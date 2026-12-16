@@ -213,8 +213,8 @@ export class MindFileView extends FileView {
     this.navigation = true;
 
     this.registerEvent(
-      this.app.workspace.on('active-leaf-change', () => {
-        if (this.app.workspace.activeLeaf?.view !== this) return;
+      this.app.workspace.on('active-leaf-change', (leaf) => {
+        if (!leaf || leaf.view !== this) return;
         if (this.mode !== 'map' || this.editingId) return;
         const ae = document.activeElement;
         if (!ae || ae === document.body || !this.contentEl.contains(ae)) {
@@ -222,6 +222,12 @@ export class MindFileView extends FileView {
         }
       }),
     );
+  }
+
+  /** 当前视图是否就是工作区里激活的叶子（不直接读已弃用的 workspace.activeLeaf） */
+  private isActiveView(): boolean {
+    const active = this.app.workspace.getMostRecentLeaf();
+    return !!active && active === this.leaf;
   }
 
   private bindViewKeydownOnce(): void {
@@ -428,7 +434,7 @@ export class MindFileView extends FileView {
         if (savedZoom !== null) this.applyCenteredZoom(savedZoom);
         else this.fitView(false);
       }
-      if (this.app.workspace.activeLeaf?.view === this && !this.editingId) {
+      if (this.isActiveView() && !this.editingId) {
         if (restoredMode === 'outline' && this.selectedId) this.focusOutlineNode(this.selectedId);
         else this.mapAreaEl?.focus();
       }
@@ -548,13 +554,11 @@ export class MindFileView extends FileView {
     this.mapAreaEl.tabIndex = 0;
     this.worldEl = this.mapAreaEl.createDiv({ cls: 'om-world' });
 
-    this.edgeSvgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    this.edgeSvgEl.classList.add('om-edges');
-    this.worldEl.appendChild(this.edgeSvgEl);
+    this.edgeSvgEl = createSvg('svg', { cls: 'om-edges', parent: this.worldEl });
     this.nodesLayerEl = this.worldEl.createDiv({ cls: 'om-nodes' });
 
     this.outlineEl = this.bodyEl.createDiv({ cls: 'om-outline' });
-    this.outlineEl.style.display = 'none';
+    this.outlineEl.hide();
 
     // 画布右下角悬浮缩放条
     this.zoomDockEl = this.bodyEl.createDiv({ cls: 'om-zoom-dock' });
@@ -597,7 +601,7 @@ export class MindFileView extends FileView {
       cls: 'om-structure-panel',
       attr: { role: 'dialog', 'aria-label': '结构与分支线' },
     });
-    this.structurePanelEl.style.display = 'none';
+    this.structurePanelEl.hide();
     const mkSection = (title: string): HTMLElement => {
       const sec = this.structurePanelEl.createDiv({ cls: 'om-structure-section' });
       sec.createDiv({ cls: 'om-structure-title', text: title });
@@ -648,7 +652,7 @@ export class MindFileView extends FileView {
 
     // 节点操作浮窗：紧凑胶囊（A 样式 / 完成 / 加子节点 / 加同级 / 图标 / 更多）
     this.nodeDockEl = this.bodyEl.createDiv({ cls: 'om-node-dock' });
-    this.nodeDockEl.style.display = 'none';
+    this.nodeDockEl.hide();
     const mkDock = (
       name: Parameters<typeof icon>[0],
       label: string,
@@ -697,7 +701,7 @@ export class MindFileView extends FileView {
       cls: 'om-style-panel',
       attr: { role: 'dialog', 'aria-label': '文字样式' },
     });
-    this.stylePanelEl.style.display = 'none';
+    this.stylePanelEl.hide();
     const styleRow = this.stylePanelEl.createDiv({ cls: 'om-style-row' });
     const mkStyleBtn = (
       name: Parameters<typeof icon>[0],
@@ -871,7 +875,7 @@ export class MindFileView extends FileView {
 
   /** 刷新结构 / 分支线面板的选中态 */
   private isStructurePanelOpen(): boolean {
-    return !!this.structurePanelEl && this.structurePanelEl.style.display !== 'none';
+    return !!this.structurePanelEl && this.structurePanelEl.isShown();
   }
 
   private updateStructurePanel(): void {
@@ -899,7 +903,7 @@ export class MindFileView extends FileView {
 
   private openStructurePanel(): void {
     if (this.mode !== 'map' || this.loadError) return;
-    this.structurePanelEl.style.display = '';
+    this.structurePanelEl.show();
     this.structureBtnEl.classList.add('is-active');
     this.structureBtnEl.setAttribute('aria-expanded', 'true');
     this.updateStructurePanel();
@@ -907,7 +911,7 @@ export class MindFileView extends FileView {
 
   private closeStructurePanel(): void {
     if (!this.structurePanelEl) return;
-    this.structurePanelEl.style.display = 'none';
+    this.structurePanelEl.hide();
     this.structureBtnEl?.classList.remove('is-active');
     this.structureBtnEl?.setAttribute('aria-expanded', 'false');
   }
@@ -932,10 +936,10 @@ export class MindFileView extends FileView {
     if (!this.nodeDockEl) return;
     const ids = this.selectionIds().filter((id) => findNode(this.doc.root, id) !== null);
     const show = !this.loadError && this.loadedOnce && ids.length > 0;
-    this.nodeDockEl.style.display = show ? '' : 'none';
+    this.nodeDockEl.toggle(show);
     if (!show) {
       this.closeStylePanel();
-      if (this.stylePanelEl) this.stylePanelEl.style.display = 'none';
+      if (this.stylePanelEl) this.stylePanelEl.hide();
       return;
     }
     const primary =
@@ -979,7 +983,7 @@ export class MindFileView extends FileView {
   }
 
   private isStylePanelOpen(): boolean {
-    return !!this.stylePanelEl && this.stylePanelEl.style.display !== 'none';
+    return !!this.stylePanelEl && this.stylePanelEl.isShown();
   }
 
   private toggleStylePanel(): void {
@@ -988,8 +992,8 @@ export class MindFileView extends FileView {
   }
 
   private openStylePanel(): void {
-    if (this.nodeDockEl.style.display === 'none') return;
-    this.stylePanelEl.style.display = '';
+    if (!this.nodeDockEl.isShown()) return;
+    this.stylePanelEl.show();
     this.positionStylePanel();
     this.dockStyleToggleBtn.classList.add('is-active');
     this.dockStyleToggleBtn.setAttribute('aria-expanded', 'true');
@@ -1005,20 +1009,22 @@ export class MindFileView extends FileView {
     if (bodyRect.width === 0) return;
     const panelW = this.stylePanelEl.offsetWidth || 204;
     const gap = 8;
-    // 底边贴在底栏上方一格
-    this.stylePanelEl.style.bottom = `${Math.round(bodyRect.bottom - dockRect.top + gap)}px`;
     // 左边缘对齐 A 按钮，超出视口则收回来
     let left = btnRect.left - bodyRect.left;
     left = Math.max(8, Math.min(left, bodyRect.width - panelW - 8));
-    this.stylePanelEl.style.left = `${Math.round(left)}px`;
     // 尖角水平位置：指向 A 按钮中心
     const arrowX = btnRect.left + btnRect.width / 2 - (bodyRect.left + left);
-    this.stylePanelEl.style.setProperty('--om-style-arrow', `${Math.round(arrowX)}px`);
+    // 底边贴在底栏上方一格、左边缘对齐 A、尖角指向 A —— 一次写入 CSS 变量与样式
+    this.stylePanelEl.setCssProps({
+      '--om-style-arrow': `${Math.round(arrowX)}px`,
+      bottom: `${Math.round(bodyRect.bottom - dockRect.top + gap)}px`,
+      left: `${Math.round(left)}px`,
+    });
   }
 
   private closeStylePanel(): void {
     if (!this.stylePanelEl) return;
-    this.stylePanelEl.style.display = 'none';
+    this.stylePanelEl.hide();
     this.dockStyleToggleBtn?.classList.remove('is-active');
     this.dockStyleToggleBtn?.setAttribute('aria-expanded', 'false');
     this.dockStyleToggleBtn?.setAttribute('aria-pressed', 'false');
@@ -1168,9 +1174,9 @@ export class MindFileView extends FileView {
     if (this.loadError) this.closeStylePanel();
     this.updateToolbar();
     if (this.loadError) {
-      this.mapAreaEl.style.display = 'none';
-      this.outlineEl.style.display = 'none';
-      this.zoomDockEl.style.display = 'none';
+      this.mapAreaEl.hide();
+      this.outlineEl.hide();
+      this.zoomDockEl.hide();
       this.hintEl.setText(this.loadError);
       this.hintEl.addClass('is-error');
       return;
@@ -1178,14 +1184,14 @@ export class MindFileView extends FileView {
     this.hintEl.removeClass('is-error');
     this.hintEl.setText('');
     if (this.mode === 'map') {
-      this.mapAreaEl.style.display = '';
-      this.outlineEl.style.display = 'none';
-      this.zoomDockEl.style.display = '';
+      this.mapAreaEl.show();
+      this.outlineEl.hide();
+      this.zoomDockEl.show();
       this.renderMap();
     } else {
-      this.mapAreaEl.style.display = 'none';
-      this.outlineEl.style.display = '';
-      this.zoomDockEl.style.display = 'none';
+      this.mapAreaEl.hide();
+      this.outlineEl.show();
+      this.zoomDockEl.hide();
       this.pendingAnchorId = null;
       this.renderOutline();
     }
@@ -1270,8 +1276,7 @@ export class MindFileView extends FileView {
         `.om-node[data-id="${box.id}"]`,
       ) as HTMLElement | null;
       if (!el) continue;
-      el.style.left = `${box.x}px`;
-      el.style.top = `${box.y}px`;
+      el.setCssStyles({ left: `${box.x}px`, top: `${box.y}px` });
     }
 
     // 收起/展开按钮放到子节点分叉（共用干线）处
@@ -1281,7 +1286,6 @@ export class MindFileView extends FileView {
     this.edgeSvgEl.setAttribute('width', String(Math.ceil(layout.width)));
     this.edgeSvgEl.setAttribute('height', String(Math.ceil(layout.height)));
     this.edgeSvgEl.setAttribute('viewBox', `0 0 ${Math.ceil(layout.width)} ${Math.ceil(layout.height)}`);
-    const ns = 'http://www.w3.org/2000/svg';
     const childrenOf = new Map<string, Rect[]>();
     for (const edge of layout.edges) {
       const to = layout.boxes.get(edge.toId);
@@ -1295,11 +1299,11 @@ export class MindFileView extends FileView {
       if (!from) continue;
       // 一个父节点的所有线段合成单条 path：共用干线只描一次边，
       // 拆成多条会把竖线重复叠加，看起来发粗、像重叠。
-      const p = document.createElementNS(ns, 'path');
-      p.setAttribute('d', buildEdgePaths(from, kids, this.doc.edgeStyle ?? 'elbow').join(' '));
-      p.setAttribute('fill', 'none');
-      p.classList.add('om-edge');
-      this.edgeSvgEl.appendChild(p);
+      createSvg('path', {
+        cls: 'om-edge',
+        attr: { d: buildEdgePaths(from, kids, this.doc.edgeStyle ?? 'elbow').join(' '), fill: 'none' },
+        parent: this.edgeSvgEl,
+      });
     }
 
     // 布局刚变，必须同步生效，走下一帧会闪一下错位
@@ -1356,23 +1360,22 @@ export class MindFileView extends FileView {
       el.classList.add(`om-dir-${side}`, `om-fork-${side}`);
       const btn = el.querySelector('.om-collapse') as HTMLElement | null;
       if (!btn) continue;
-      btn.style.top = '';
       if (side === 'down') {
-        btn.style.left = `${box.width / 2}px`;
-        btn.style.top = `${box.height + ORG_LEVEL_GAP / 2}px`;
+        btn.setCssStyles({
+          right: 'auto',
+          left: `${box.width / 2}px`,
+          top: `${box.height + ORG_LEVEL_GAP / 2}px`,
+        });
       } else if (side === 'left') {
-        btn.style.left = `${-22}px`;
+        btn.setCssStyles({ right: 'auto', left: `${-22}px`, top: '' });
       } else {
-        btn.style.left = `${box.width + 22}px`;
+        btn.setCssStyles({ right: 'auto', left: `${box.width + 22}px`, top: '' });
       }
-      btn.style.right = 'auto';
-      el.style.setProperty('--om-bridge', '22px');
+      el.setCssProps({ '--om-bridge': '22px' });
 
       // 收起态：子节点被隐藏后布局里没有连线，父节点到数量徽标之间补一条短线，
       // 让数字和节点连在一起、不再像悬空在远处。
       if (el.classList.contains('is-collapsed')) {
-        const ns = 'http://www.w3.org/2000/svg';
-        const p = document.createElementNS(ns, 'path');
         const cy = box.y + box.height / 2;
         let d: string;
         if (side === 'down') {
@@ -1383,10 +1386,11 @@ export class MindFileView extends FileView {
         } else {
           d = `M ${box.x + box.width} ${cy} H ${box.x + box.width + 22}`;
         }
-        p.setAttribute('d', d);
-        p.setAttribute('fill', 'none');
-        p.classList.add('om-edge');
-        this.edgeSvgEl.appendChild(p);
+        createSvg('path', {
+          cls: 'om-edge',
+          attr: { d, fill: 'none' },
+          parent: this.edgeSvgEl,
+        });
       }
     }
   }
@@ -1396,7 +1400,7 @@ export class MindFileView extends FileView {
     // 平移取整到像素，避免半像素偏移让文字边缘发虚
     const tx = Math.round(this.tx * 100) / 100;
     const ty = Math.round(this.ty * 100) / 100;
-    this.worldEl.style.transform = `translate(${tx}px, ${ty}px) scale(${this.scale})`;
+    this.worldEl.setCssStyles({ transform: `translate(${tx}px, ${ty}px) scale(${this.scale})` });
     if (this.zoomLabelEl) this.zoomLabelEl.setText(`${Math.round(this.scale * 100)}%`);
   }
 
@@ -1483,10 +1487,7 @@ export class MindFileView extends FileView {
   private readZoomForPath(path: string): number | null {
     try {
       const key = this.zoomStorageKey(path);
-      const raw =
-        typeof this.app.loadLocalStorage === 'function'
-          ? this.app.loadLocalStorage(key)
-          : window.localStorage.getItem(key);
+      const raw: unknown = this.app.loadLocalStorage(key);
       if (raw === null || raw === undefined) return null;
       const n = typeof raw === 'number' ? raw : Number(raw);
       if (!Number.isFinite(n) || n <= 0) return null;
@@ -1507,11 +1508,7 @@ export class MindFileView extends FileView {
     if (!path) return;
     try {
       const key = this.zoomStorageKey(path);
-      if (typeof this.app.saveLocalStorage === 'function') {
-        this.app.saveLocalStorage(key, this.scale);
-      } else {
-        window.localStorage.setItem(key, String(this.scale));
-      }
+      this.app.saveLocalStorage(key, this.scale);
     } catch {
       /* 本地存储不可用时忽略 */
     }
@@ -1537,18 +1534,10 @@ export class MindFileView extends FileView {
   private moveSavedZoom(oldPath: string, newPath: string): void {
     if (oldPath === newPath) return;
     try {
-      if (typeof this.app.loadLocalStorage === 'function') {
-        const raw = this.app.loadLocalStorage(this.zoomStorageKey(oldPath));
-        if (raw === null || raw === undefined) return;
-        this.app.saveLocalStorage(this.zoomStorageKey(newPath), raw);
-        this.app.saveLocalStorage(this.zoomStorageKey(oldPath), null);
-      } else {
-        const oldKey = this.zoomStorageKey(oldPath);
-        const v = window.localStorage.getItem(oldKey);
-        if (v === null) return;
-        window.localStorage.setItem(this.zoomStorageKey(newPath), v);
-        window.localStorage.removeItem(oldKey);
-      }
+      const raw: unknown = this.app.loadLocalStorage(this.zoomStorageKey(oldPath));
+      if (raw === null || raw === undefined) return;
+      this.app.saveLocalStorage(this.zoomStorageKey(newPath), raw);
+      this.app.saveLocalStorage(this.zoomStorageKey(oldPath), null);
     } catch {
       /* 忽略 */
     }
@@ -1563,10 +1552,7 @@ export class MindFileView extends FileView {
     if (!path) return null;
     try {
       const key = this.modeStorageKey(path);
-      const raw =
-        typeof this.app.loadLocalStorage === 'function'
-          ? this.app.loadLocalStorage(key)
-          : window.localStorage.getItem(key);
+      const raw: unknown = this.app.loadLocalStorage(key);
       return raw === 'outline' || raw === 'map' ? raw : null;
     } catch {
       return null;
@@ -1578,11 +1564,7 @@ export class MindFileView extends FileView {
     if (!path || !this.loadedOnce) return;
     try {
       const key = this.modeStorageKey(path);
-      if (typeof this.app.saveLocalStorage === 'function') {
-        this.app.saveLocalStorage(key, this.mode);
-      } else {
-        window.localStorage.setItem(key, this.mode);
-      }
+      this.app.saveLocalStorage(key, this.mode);
     } catch {
       /* 本地存储不可用时忽略 */
     }
@@ -1592,18 +1574,10 @@ export class MindFileView extends FileView {
   private moveSavedMode(oldPath: string, newPath: string): void {
     if (oldPath === newPath) return;
     try {
-      if (typeof this.app.loadLocalStorage === 'function') {
-        const raw = this.app.loadLocalStorage(this.modeStorageKey(oldPath));
-        if (raw === null || raw === undefined) return;
-        this.app.saveLocalStorage(this.modeStorageKey(newPath), raw);
-        this.app.saveLocalStorage(this.modeStorageKey(oldPath), null);
-      } else {
-        const oldKey = this.modeStorageKey(oldPath);
-        const v = window.localStorage.getItem(oldKey);
-        if (v === null) return;
-        window.localStorage.setItem(this.modeStorageKey(newPath), v);
-        window.localStorage.removeItem(oldKey);
-      }
+      const raw: unknown = this.app.loadLocalStorage(this.modeStorageKey(oldPath));
+      if (raw === null || raw === undefined) return;
+      this.app.saveLocalStorage(this.modeStorageKey(newPath), raw);
+      this.app.saveLocalStorage(this.modeStorageKey(oldPath), null);
     } catch {
       /* 忽略 */
     }
@@ -1620,13 +1594,13 @@ export class MindFileView extends FileView {
     for (const f of rows) {
       const row = this.outlineEl.createDiv({ cls: 'om-ol-row' });
       row.dataset.id = f.id;
-      row.style.paddingLeft = `${8 + f.depth * OUTLINE_INDENT}px`;
+      row.setCssStyles({ paddingLeft: `${8 + f.depth * OUTLINE_INDENT}px` });
       if (this.selectedIds.has(f.id)) row.addClass('is-selected');
 
       // 祖先列竖线（每层一条，与祖先圆点中心精确对齐）
       for (let a = 0; a < f.depth; a += 1) {
         const guide = row.createDiv({ cls: 'om-ol-guide' });
-        guide.style.left = `${OUTLINE_GUIDE_X + a * OUTLINE_INDENT}px`;
+        guide.setCssStyles({ left: `${OUTLINE_GUIDE_X + a * OUTLINE_INDENT}px` });
       }
 
       if (f.hasChildren) {
@@ -1639,17 +1613,21 @@ export class MindFileView extends FileView {
             title: f.collapsed ? '展开' : '折叠',
           },
         });
-        const g = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        g.setAttribute('viewBox', '0 0 24 24');
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', 'M9 6l6 6-6 6');
-        path.setAttribute('fill', 'none');
-        path.setAttribute('stroke', 'currentColor');
-        path.setAttribute('stroke-width', '2');
-        path.setAttribute('stroke-linecap', 'round');
-        path.setAttribute('stroke-linejoin', 'round');
-        g.appendChild(path);
-        caret.appendChild(g);
+        const g = createSvg('svg', {
+          attr: { viewBox: '0 0 24 24' },
+          parent: caret,
+        });
+        createSvg('path', {
+          attr: {
+            d: 'M9 6l6 6-6 6',
+            fill: 'none',
+            stroke: 'currentColor',
+            'stroke-width': '2',
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+          },
+          parent: g,
+        });
       } else {
         row.createSpan({ cls: 'om-ol-caret-slot' });
       }
@@ -1704,7 +1682,7 @@ export class MindFileView extends FileView {
   }
 
   private onOutlineKeydown(e: KeyboardEvent): void {
-    if (e.isComposing || e.keyCode === 229) return; // 输入法组合中，不拦截
+    if (e.isComposing) return; // 输入法组合中，不拦截
     const el = e.target as HTMLElement;
     if (!el.classList?.contains('om-ol-text')) return;
     const id = el.dataset.id;
@@ -1998,14 +1976,14 @@ export class MindFileView extends FileView {
     if (!box || !node) return;
     // 防止重复挂载编辑框
     this.worldEl.querySelectorAll('.om-node-input').forEach((n) => n.remove());
-    const input = document.createElement('input');
-    input.classList.add('om-node-input');
-    input.type = 'text';
+    const input = createEl('input', { cls: 'om-node-input' });
     input.value = node.text;
-    input.style.left = `${box.x}px`;
-    input.style.top = `${box.y}px`;
-    input.style.width = `${Math.max(box.width, 80)}px`;
-    input.style.height = `${box.height}px`;
+    input.setCssStyles({
+      left: `${box.x}px`,
+      top: `${box.y}px`,
+      width: `${Math.max(box.width, 80)}px`,
+      height: `${box.height}px`,
+    });
 
     let done = false;
     const cleanup = (): void => {
@@ -2032,7 +2010,7 @@ export class MindFileView extends FileView {
       this.mapAreaEl.focus();
     };
     const onKey = (ev: KeyboardEvent): void => {
-      if (ev.isComposing || ev.keyCode === 229) return; // 输入法组合中，Enter/Esc 交给输入法
+      if (ev.isComposing) return; // 输入法组合中，Enter/Esc 交给输入法
       if (ev.key === 'Enter') {
         ev.preventDefault();
         finish(true);
@@ -2189,7 +2167,7 @@ export class MindFileView extends FileView {
     this.interaction = { kind: 'marquee', startX: x, startY: y, base };
     this.removeMarquee();
     const el = this.mapAreaEl.createDiv({ cls: 'om-marquee' });
-    el.style.display = 'none';
+    el.hide();
     this.marqueeEl = el;
   }
 
@@ -2208,11 +2186,13 @@ export class MindFileView extends FileView {
     const height = Math.abs(clientY - it.startY);
     const el = this.marqueeEl;
     if (el) {
-      el.style.display = '';
-      el.style.left = `${left}px`;
-      el.style.top = `${top}px`;
-      el.style.width = `${width}px`;
-      el.style.height = `${height}px`;
+      el.show();
+      el.setCssStyles({
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+      });
     }
     const rect = {
       left: Math.min(it.startX, clientX),
@@ -2550,7 +2530,7 @@ export class MindFileView extends FileView {
 
   private onViewKeydown(e: KeyboardEvent): void {
     if (!this.mapAreaEl) return;
-    if (e.isComposing || e.keyCode === 229) return;
+    if (e.isComposing) return;
     if (e.key === 'Escape') {
       if (this.isStylePanelOpen()) {
         e.preventDefault();
@@ -3162,10 +3142,7 @@ export class MindFileView extends FileView {
       height: 32,
     });
     // 全部重新测量（大纲模式下文字可能改过而导图 DOM 未重绘，缓存宽度会过期）
-    const layer = document.createElement('div');
-    layer.style.cssText =
-      'position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;';
-    this.bodyEl.appendChild(layer);
+    const layer = this.bodyEl.createDiv({ cls: 'om-measure-layer' });
     try {
       for (const { node: n, depth } of all) {
         const el = createNodeEl({

@@ -26,7 +26,7 @@ export const ROOT_RADIUS = 11;
 let measureCtx: CanvasRenderingContext2D | null = null;
 function ctx(): CanvasRenderingContext2D | null {
   if (measureCtx) return measureCtx;
-  const canvas = document.createElement('canvas');
+  const canvas = createEl('canvas');
   measureCtx = canvas.getContext('2d');
   return measureCtx;
 }
@@ -112,27 +112,23 @@ export interface NodeElParams {
 }
 
 export function createNodeEl(p: NodeElParams): HTMLElement {
-  const node = document.createElement('div');
-  node.classList.add('om-node');
+  const node = createDiv({ cls: 'om-node' });
   if (p.isRoot) node.classList.add('is-root');
   else node.classList.add((p.depth ?? 1) === 1 ? 'om-depth-1' : 'om-depth-deep');
   node.dataset.id = p.id;
 
-  const body = document.createElement('div');
-  body.classList.add('om-node-body');
+  const body = createDiv({ cls: 'om-node-body' });
   let hasIcon = false;
   if (p.icon) {
     const iconSvg = createNodeIconElement(p.icon);
     if (iconSvg) {
       hasIcon = true;
-      const iconWrap = document.createElement('span');
-      iconWrap.classList.add('om-node-icon');
+      const iconWrap = createSpan({ cls: 'om-node-icon' });
       iconWrap.appendChild(iconSvg);
       body.appendChild(iconWrap);
     }
   }
-  const span = document.createElement('span');
-  span.classList.add('om-node-text');
+  const span = createSpan({ cls: 'om-node-text' });
   const isEmpty = p.text.trim().length === 0;
   if (isEmpty) node.classList.add('is-empty');
   if (p.done) node.classList.add('is-done');
@@ -142,15 +138,18 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   if (p.highlight) span.classList.add(`om-hl-${p.highlight}`);
   span.textContent = isEmpty ? '空白' : p.text;
   const reserve = hasIcon ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
-  span.style.maxWidth = `${TEXT_MAX_WIDTH - reserve}px`;
+  span.setCssStyles({ maxWidth: `${TEXT_MAX_WIDTH - reserve}px` });
   body.appendChild(span);
   node.appendChild(body);
 
   if (p.hasChildren) {
-    const toggle = document.createElement('button');
-    toggle.classList.add('om-collapse');
-    toggle.setAttribute('type', 'button');
-    toggle.setAttribute('aria-label', p.collapsed ? '展开' : '折叠');
+    // DOM 顺序：感应区 → 收起按钮 → 加号按钮，CSS 用相邻/通用兄弟选择器替代 :has
+    const forkHit = createDiv({ cls: 'om-fork-hit' });
+    node.appendChild(forkHit);
+    const toggle = createEl('button', {
+      cls: 'om-collapse',
+      attr: { type: 'button', 'aria-label': p.collapsed ? '展开' : '折叠' },
+    });
     if (p.collapsed) {
       // 收起态：节点本身也带标记，按钮常显（不依赖悬浮）
       node.classList.add('is-collapsed');
@@ -163,18 +162,14 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
       toggle.title = '折叠';
     }
     node.appendChild(toggle);
-    // 右侧连线/分叉处的悬浮感应区：只有鼠标移到线上才显示收起「−」
-    const forkHit = document.createElement('div');
-    forkHit.classList.add('om-fork-hit');
-    node.appendChild(forkHit);
   }
 
   // 聚焦节点右侧只留一个「＋」加子节点；收起「−」由分叉线悬浮触发（见 CSS）
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.classList.add('om-quick', 'om-quick-add');
+  const add = createEl('button', {
+    cls: 'om-quick om-quick-add',
+    attr: { type: 'button', 'aria-label': '添加子节点' },
+  });
   add.dataset.quick = 'child';
-  add.setAttribute('aria-label', '添加子节点');
   add.title = '添加子节点';
   // 用 SVG 图标而不是文字「+」，保证在圆形按钮里水平垂直都严格居中
   add.appendChild(icon('plus', 'om-quick-ic'));
@@ -588,10 +583,9 @@ export function svgToDataUrl(svg: string): string {
 
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
+  const a = createEl('a', { attr: { download: filename } });
   a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
+  a.hide();
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -609,7 +603,7 @@ export async function rasterizeSvgToPng(
   return new Promise<Blob>((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const canvas = document.createElement('canvas');
+      const canvas = createEl('canvas');
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));
       const c = canvas.getContext('2d');

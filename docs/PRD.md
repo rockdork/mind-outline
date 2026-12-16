@@ -164,3 +164,4 @@
 - **v0.2.55** — 大纲视图折叠三角改为始终仅悬浮/聚焦该行时显示（收起态不再常显）；收起态保留圆点外圈光晕，hover 三角出现即可点击展开；三角不可见时不接收指针事件。
 - **v0.2.56** — 记住每个 `.mind` 文件上次离开时的视图模式（导图 / 大纲）：切换模式即写入 `obsidian-mind:mode:<path>`（Obsidian vault 级本地存储，旧版回退 `localStorage`），重新打开或重启后按上次模式进入并恢复焦点；文件被改名时模式记录随缩放记录一起迁移。
 - **v0.2.57** — README 支持中英双语：`README.md` 为英文（GitHub 默认展示），`README.zh.md` 为原中文说明，两份顶部互相链接。
+- **v0.2.58** — 按社区审核自动扫描清理：`minAppVersion` 提到 1.13.0（与声明式设置 / `loadLocalStorage` / `revealLeaf` 等实际用到的 API 对齐）；设置页改用 `getSettingDefinitions()` 声明式定义（1.13+ 可被设置搜索索引到，移除已弃用的 `display()` 与 h2 标题）；内联样式全部改用 `setCssProps`/`setCssStyles`，显隐改用 `hide()/show()/toggle()`；用 `createEl/createDiv/createSpan/createSvg` 替代 `document.createElement(NS)`；`workspace.activeLeaf` 改用事件参数与 `getMostRecentLeaf()`，`keyCode === 229` 只保留 `isComposing`；`:has()` 选择器改为兄弟选择器；搜索框去掉 `type="text"` 避开主题全局描边，去掉 `!important`；`loadLocalStorage` 返回值按 `unknown` 收窄，`loadData()` 按字段类型合并。

@@ -59,9 +59,9 @@ export class IconPickerModal extends Modal {
         'om-icon-search-ic',
       ),
     );
+    // 不写 type="text"：Obsidian 主题与用户片段用 input[type=text] 全局描边，省略 type 即默认文本输入，避开它们
     const search = searchWrap.createEl('input', {
       cls: 'om-icon-search',
-      type: 'text',
       attr: { placeholder: '搜索图标…', 'aria-label': '搜索图标' },
     });
     search.spellcheck = false;
@@ -121,7 +121,7 @@ export class IconPickerModal extends Modal {
       cls: 'om-icon-empty',
       text: '没有匹配的图标',
     });
-    empty.style.display = 'none';
+    empty.hide();
 
     const filter = (): void => {
       const q = search.value.trim().toLowerCase();
@@ -133,10 +133,10 @@ export class IconPickerModal extends Modal {
             q === '' ||
             item.label.toLowerCase().includes(q) ||
             item.keywords.toLowerCase().includes(q);
-          btn.style.display = hit ? '' : 'none';
+          btn.toggleClass('is-filtered', !hit);
           if (hit) shown += 1;
         }
-        g.section.style.display = shown > 0 ? '' : 'none';
+        g.section.toggleClass('is-filtered', shown === 0);
         totalShown += shown;
         if (q !== '' && shown > 0 && this.collapsed.has(g.name)) {
           // 搜索时自动展开有命中的分组
@@ -144,7 +144,7 @@ export class IconPickerModal extends Modal {
           g.head.setAttribute('aria-expanded', 'true');
         }
       }
-      empty.style.display = totalShown === 0 ? '' : 'none';
+      empty.toggle(totalShown === 0);
     };
     search.addEventListener('input', filter);
 
@@ -153,7 +153,7 @@ export class IconPickerModal extends Modal {
         ev.preventDefault();
         if (search.value.trim() === '') return;
         const first = list.querySelector(
-          '.om-icon-item:not([style*="display: none"])',
+          '.om-icon-item:not(.is-filtered)',
         ) as HTMLButtonElement | null;
         if (first) first.click();
       } else if (ev.key === 'Escape') {
