@@ -279,6 +279,37 @@
   left: 0;
 }
 
+/* 画布右下角悬浮缩放控件 */
+.om-zoom-dock {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  background: color-mix(in srgb, var(--background-secondary) 88%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.om-zoom-dock .om-tbtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.om-zoom-dock .om-zoom-label {
+  width: auto;
+  min-width: 48px;
+  height: 28px;
+}
+
 /* ---------------- 节点 ---------------- */
 
 .om-node {

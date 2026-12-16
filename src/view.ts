@@ -132,6 +132,7 @@ export class MindFileView extends FileView {
   private frameHandle: number | null = null;
 
   private toolbarEl!: HTMLElement;
+  private zoomDockEl!: HTMLElement;
   private zoomLabelEl!: HTMLButtonElement;
   private bodyEl!: HTMLElement;
   private mapAreaEl!: HTMLElement;
@@ -365,8 +366,9 @@ export class MindFileView extends FileView {
       name: Parameters<typeof icon>[0],
       label: string,
       onClick: () => void,
+      host: HTMLElement = this.toolbarEl,
     ): HTMLButtonElement => {
-      const b = this.toolbarEl.createEl('button', {
+      const b = host.createEl('button', {
         cls: 'om-tbtn',
         attr: { type: 'button', 'aria-label': label, title: label },
       });
@@ -385,16 +387,6 @@ export class MindFileView extends FileView {
     this.toolbarEl.createDiv({ cls: 'om-sep' });
     this.undoBtn = mk('undo', '撤销 (Cmd/Ctrl+Z)', () => this.undo());
     this.redoBtn = mk('redo', '重做 (Cmd/Ctrl+Shift+Z)', () => this.redo());
-    this.toolbarEl.createDiv({ cls: 'om-sep' });
-    mk('zoomOut', '缩小 (Cmd/Ctrl+-)', () => this.zoomBy(1 / 1.2));
-    this.zoomLabelEl = this.toolbarEl.createEl('button', {
-      cls: 'om-tbtn om-zoom-label',
-      attr: { type: 'button', title: '重置为 100%', 'aria-label': '缩放比例，点击重置为 100%' },
-    });
-    this.zoomLabelEl.setText('100%');
-    this.zoomLabelEl.addEventListener('click', () => this.resetZoom());
-    mk('zoomIn', '放大 (Cmd/Ctrl+=)', () => this.zoomBy(1.2));
-    mk('fit', '适配视图', () => this.fitView());
     this.toolbarEl.createDiv({ cls: 'om-sep' });
     mk('image', '导出 PNG', () => void this.exportImage('png'));
     mk('download', '导出 SVG', () => void this.exportImage('svg'));
@@ -480,6 +472,18 @@ export class MindFileView extends FileView {
 
     this.outlineEl = this.bodyEl.createDiv({ cls: 'om-outline' });
     this.outlineEl.style.display = 'none';
+
+    // 画布右下角悬浮缩放条
+    this.zoomDockEl = this.bodyEl.createDiv({ cls: 'om-zoom-dock' });
+    mk('zoomOut', '缩小 (Cmd/Ctrl+-)', () => this.zoomBy(1 / 1.2), this.zoomDockEl);
+    this.zoomLabelEl = this.zoomDockEl.createEl('button', {
+      cls: 'om-tbtn om-zoom-label',
+      attr: { type: 'button', title: '重置为 100%', 'aria-label': '缩放比例，点击重置为 100%' },
+    });
+    this.zoomLabelEl.setText('100%');
+    this.zoomLabelEl.addEventListener('click', () => this.resetZoom());
+    mk('zoomIn', '放大 (Cmd/Ctrl+=)', () => this.zoomBy(1.2), this.zoomDockEl);
+    mk('fit', '适配视图', () => this.fitView(), this.zoomDockEl);
 
     // 仅用于显示加载/解析错误；正常状态下隐藏
     this.hintEl = this.contentEl.createDiv({ cls: 'om-hint' });
@@ -600,6 +604,7 @@ export class MindFileView extends FileView {
     if (this.loadError) {
       this.mapAreaEl.style.display = 'none';
       this.outlineEl.style.display = 'none';
+      this.zoomDockEl.style.display = 'none';
       this.hintEl.setText(this.loadError);
       this.hintEl.addClass('is-error');
       return;
@@ -609,10 +614,12 @@ export class MindFileView extends FileView {
     if (this.mode === 'map') {
       this.mapAreaEl.style.display = '';
       this.outlineEl.style.display = 'none';
+      this.zoomDockEl.style.display = '';
       this.renderMap();
     } else {
       this.mapAreaEl.style.display = 'none';
       this.outlineEl.style.display = '';
+      this.zoomDockEl.style.display = 'none';
       this.renderOutline();
     }
   }
