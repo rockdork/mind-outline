@@ -1,0 +1,10 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.env
+
+# 临时区：测试库、obsidian-profile、截图，可整目录删
+.tmp/
+
+*.db
+.DS_Store

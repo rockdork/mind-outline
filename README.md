@@ -1,0 +1,127 @@
+# obsidian-mind · 思维导图
+
+Mind Outline is an Obsidian plugin that turns each standalone `.mind` file into a Mubu-style mind map. Outline and canvas are two live views of the same tree: edits sync both ways, layout is computed automatically, and everything can be exported as PNG/SVG or exchanged with Markdown, OPML, FreeMind, and Mermaid.
+
+中文说明：一个 `.mind` 文件就是一张幕布式思维导图，**大纲与导图是同一份数据的两种视图**，双向同步、位置自动排布（不存坐标），可导出 PNG / SVG。
+
+## 是什么
+
+- **单文件存储**：`读书笔记.mind` 里就是 `{ format, version, root }`，整棵树（含折叠状态）都在里面，不产生额外文件。
+- **幕布模型**：只维护父子层级与顺序，导图位置由层级自动向右排布；没有自由拖拽坐标，所以不会「越拖越乱」。
+- **双视图**：同一数据在「导图」和「大纲」间切换，任一侧的增删改都即时反映到另一侧。
+- **自动右向树布局**：根在左、子节点逐层向右展开，父子用贝塞尔曲线连接；折叠时隐藏子树并重排。
+- **完整键盘流**：Tab 加子节点、Enter 加兄弟、Shift+Tab 升级、Cmd/Ctrl+] 降级、方向键在树里移动、空格折叠、F2 改名、Delete 删除、Cmd/Ctrl+Z 撤销。
+- **导出图片**：工具栏一键导出 PNG 或 SVG，跟随当前主题配色；始终按展开态导出整棵树（不因当前折叠丢子树）。
+- **通用格式互操作**：每个 `.mind` 的工具栏都有导出菜单（Markdown 大纲、OPML、FreeMind `.mm`、Mermaid mindmap，另含 PNG/SVG）；导入放在命令面板（Markdown / OPML / FreeMind）。`.mind` 仍是唯一权威源。
+- **新建**：左侧栏图标 / 命令「新建思维导图」直接创建 `未命名.mind` 并打开，不弹命名框；重名依次 `未命名 1`、`未命名 2`…，之后在文件列表右键重命名即可。
+- **打开方式**：文件浏览器里直接点 `.mind` 文件；或命令面板「Mind Outline：新建思维导图」/ 左侧栏分支图标。
+
+## 有什么
+
+```text
+obsidian-mind/
+├── manifest.json         插件清单
+├── main.js               构建产物（esbuild 打包）
+├── styles.css            样式（跟随 Obsidian 主题变量，含暗色适配）
+├── versions.json
+├── src/
+│   ├── model.ts          纯数据模型 + 右向树布局算法（不依赖 Obsidian/DOM）
+│   ├── render.ts         节点/连线渲染、文本换行与测量、导出 SVG/PNG
+│   ├── view.ts           MindFileView：FileView 子类，注册 .mind 扩展名，导图/大纲渲染与交互
+│   ├── modals.ts         新建文件 / 改名 / 文件选择弹窗与路径工具
+│   ├── interop.ts        Markdown / OPML / FreeMind / Mermaid 导入导出适配（纯函数）
+│   ├── icons.ts          内联 SVG 图标（Lucide 线性风格）
+│   └── main.ts           插件入口：命令、设置、文件事件
+├── test/
+│   ├── model.test.ts     模型与布局单元测试（node --test）
+│   ├── render.test.ts    连线路径单元测试
+│   └── interop.test.ts   互操作格式往返与解析边界测试
+├── esbuild.config.mjs
+├── tsconfig.json
+└── docs/PRD.md           产品与功能状态（唯一规格）
+```
+
+## 从哪开始
+
+```bash
+npm install
+npm test                 # 模型单元测试
+npm run build            # tsc 类型检查 + esbuild 产出 main.js
+npm run dev              # watch 模式（开发时用）
+```
+
+安装到库：把 `main.js`、`manifest.json`、`styles.css` 三个文件放进 `<vault>/.obsidian/plugins/mind-outline/`，在 Obsidian 设置 → 第三方插件里启用「Mind Outline」。也可用 `bash scripts/install.sh "<vault 目录>" [--enable]`。
+
+## 数据格式（.mind）
+
+```json
+{
+  "format": "obsidian-mind",
+  "version": 1,
+  "root": {
+    "id": "n_…",
+    "text": "中心主题",
+    "collapsed": false,
+    "children": [
+      { "id": "n_…", "text": "分支一", "collapsed": false, "children": [] }
+    ]
+  }
+}
+```
+
+- 每个节点：`id`（自动生成）、`text`、`collapsed`（是否折叠）、`children`（子节点数组）。
+- 顺序即兄弟顺序；位置不入库，由层级算出。
+- 解析时自动修复：缺失/重复 id 重新生成，`children` 非法时归零，空文件按空白文档处理（首次编辑才落盘）。
+
+## 导入 / 导出其他格式
+
+命令面板搜「Mind Outline」：
+
+| 格式 | 方向 | 说明 |
+|---|---|---|
+| Markdown 大纲 | 双向 | 导出为 `# 根` + 缩进列表，划掉的节点写为 `- [x]`；导入兼容标题+列表、多级标题、纯列表、frontmatter 与删除线任务框 |
+| OPML | 双向 | 与幕布、MindNode、XMind 等互通；只映射文本树，折叠/删除线不携带 |
+| FreeMind `.mm` | 双向 | XML `<map><node TEXT>`；只映射文本树，折叠/删除线不携带 |
+| Mermaid `mindmap` | 只导出 | 输出 `.mmd`，GitHub/GitLab 可原生渲染；括号等语法字符会替换为全角 |
+
+- **导入**：命令选择库内对应格式的文件 → 在原文件同目录生成同名 `.mind`（重名自动加 `-1`），然后打开；原文件不改动。
+- **导出**：对当前打开的 `.mind` 导出，下载到系统下载目录；导出内容包含整棵树（折叠只是视图态，不会丢节点）。
+- `.mind` 仍是唯一权威源；导入是一次性转换，不做外部文件实时同步。
+
+## 交互速查
+
+| 操作 | 方式 |
+|---|---|
+| 选中节点 | 单击 |
+| 多选节点 | Shift/Cmd/Ctrl + 单击切换单个；在空白处拖拽框选（按住 Shift 为追加框选）；Esc 清空 |
+| 批量操作 | 多选后 Delete 批量删除、空格批量折叠/展开、Cmd/Ctrl+] / [ 批量降级/升级 |
+| 编辑文字 | 双击，或选中后按 F2 / 直接打字；Enter 确认，Esc 取消；**改根节点文字会同步重命名 `.mind` 文件** |
+| 加子节点 | Tab，或工具栏 ＋ |
+| 粘贴为子节点 | 选中节点但未在编辑时直接 `Cmd/Ctrl+V`，剪贴板每行文本变成一个新子节点（空行忽略）；编辑中仍是原生粘贴 |
+| 加兄弟 | Enter |
+| 升级 / 降级 | Shift+Tab 升级；Cmd/Ctrl+] 降级（成为上一个兄弟的子节点） |
+| 树上移动 | 方向键 |
+| 上下移兄弟 | Alt+↑ / Alt+↓ |
+| 折叠 / 展开 | 空格，或点节点右侧的圆点按钮 |
+| 划线 | F3，或右键「划线/取消划线」（多选可批量） |
+| 插入 Emoji | Cmd/Ctrl+E、工具栏笑脸，或节点右键「插入 Emoji…」；插在节点文字开头（如 `✅ 已确认`） |
+| 右键菜单 | 导图节点 / 大纲行上右键：重命名 / 加子节点 / 加同级 / 插入 Emoji / 划线 / 收起展开 / 升降级 / 删除；空白处右键保留 Obsidian 默认菜单 |
+| 删除 | Delete / Backspace（根节点不可删） |
+| 拖动改层级 | 拖节点到目标：落在目标右半区→成为其子节点（实心高亮）；落在左半区→成为其下一个兄弟（下方插入线） |
+| 平移 / 缩放 | 滚轮或触控板双指滑动平移；空白处按住中键拖动平移；Ctrl/Cmd + 滚轮（或双指捏合）缩放；**每个文件单独记住上次缩放比例**（重新打开时保持比例并居中，未手动缩放过仍自动适配） |
+| 撤销 / 重做 | 工具栏按钮，或 Cmd/Ctrl+Z、Cmd/Ctrl+Shift+Z、Ctrl/Cmd+Y；**新建节点后立即输入合并为一步撤销**（导图与大纲均生效） |
+| 大纲视图 | 工具栏首按钮切换；展开态平时显示小圆点、悬浮行时切换成细箭头，收起态常显箭头；文字可直接编辑、聚焦行无特殊高亮；行右键同导图菜单，F2 全选文字、F3 划线、Ctrl/⌘+E 插入 Emoji、Alt+↑↓ 移动兄弟，撤销/重做后焦点回到当前行 |
+| 适配视图 | 工具栏「适配」按钮或命令 |
+| 快捷键入口 | 工具栏最右侧键盘图标：鼠标悬停展开快捷键面板（两列键帽列表） |
+
+## 已知限制
+
+- 撤销栈只在本次会话内存中，重开文件清空；不持久化。
+- 不做自由坐标 / 手动拖拽摆放（幕布模型刻意如此）。
+- 不做跨文件引用、公式、协作、评论、多导图合并。
+- 导出 PNG 取 2 倍像素密度；超大树一次性导出会占较多内存。
+- 外部修改检测依赖 Obsidian `modify` 事件；本地有未保存改动时以本地为准先落盘。
+
+## License
+
+MIT — see [LICENSE](LICENSE).

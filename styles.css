@@ -1,0 +1,698 @@
+/* ===================== Mind 思维导图 ===================== */
+
+.om-root {
+  --om-bg: #f7f7f8;
+  --om-edge: #b8bcc4;
+  --om-node-bg: #ffffff;
+  --om-node-border: #d8dbe0;
+  --om-text: #24292f;
+  --om-root-bg: #6c5ce7;
+  --om-root-text: #ffffff;
+
+  --om-export-bg: #f7f7f8;
+  --om-export-edge: #b8bcc4;
+  --om-export-node-bg: #ffffff;
+  --om-export-node-border: #d8dbe0;
+  --om-export-text: #24292f;
+  --om-export-root-bg: #6c5ce7;
+  --om-export-root-text: #ffffff;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.theme-dark .om-root {
+  --om-bg: #1c1c20;
+  --om-edge: #7e8796;
+  --om-node-bg: #2a2b31;
+  --om-node-border: #3b3d45;
+  --om-text: #e8e8ea;
+  --om-root-bg: #7b6bf0;
+  --om-root-text: #ffffff;
+
+  --om-export-bg: #1c1c20;
+  --om-export-edge: #7e8796;
+  --om-export-node-bg: #2a2b31;
+  --om-export-node-border: #3b3d45;
+  --om-export-text: #e8e8ea;
+  --om-export-root-bg: #7b6bf0;
+  --om-export-root-text: #ffffff;
+}
+
+/* ---------------- 工具栏 ---------------- */
+
+.om-toolbar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  flex: 0 0 auto;
+}
+
+/* ---------------- 快捷键悬浮面板 ---------------- */
+
+.om-help {
+  position: relative;
+  display: flex;
+  margin-left: auto;
+}
+
+.om-help:hover .om-help-btn,
+.om-help:focus-within .om-help-btn {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.om-help-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  padding-top: 8px;
+  z-index: 40;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s;
+}
+
+.om-help:hover .om-help-panel,
+.om-help:focus-within .om-help-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.om-help-card {
+  position: relative;
+  width: 460px;
+  max-width: min(460px, calc(100vw - 48px));
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary-alt, var(--background-secondary));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+}
+
+.om-help-card::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: 12px;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: var(--background-primary-alt, var(--background-secondary));
+  border-left: 1px solid var(--background-modifier-border);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.om-help-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.om-help-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-normal);
+}
+
+.om-help-sub {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.om-help-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 18px;
+}
+
+.om-help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.om-help-label {
+  white-space: nowrap;
+}
+
+.om-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.om-keys kbd {
+  font-family: var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  box-shadow: 0 1px 0 var(--background-modifier-border);
+  white-space: nowrap;
+}
+
+.om-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--background-modifier-border);
+}
+
+.om-tbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.om-tbtn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.om-tbtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+.om-ic {
+  width: 17px;
+  height: 17px;
+}
+
+.om-zoom-label {
+  width: auto;
+  min-width: 46px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+/* ---------------- 主体 ---------------- */
+
+.om-body {
+  position: relative;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.om-map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--background-primary);
+  cursor: default;
+  outline: none;
+}
+
+.om-marquee {
+  position: absolute;
+  z-index: 5;
+  border: 1px solid var(--interactive-accent);
+  background: var(--interactive-accent);
+  opacity: 0.14;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.om-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  /* 强制走合成层，缩放时文字更清晰 */
+  backface-visibility: hidden;
+}
+
+.om-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.om-edge {
+  stroke: var(--om-edge);
+  stroke-width: 1.6px;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.om-nodes {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* ---------------- 节点 ---------------- */
+
+.om-node {
+  position: absolute;
+  display: inline-block;
+  width: max-content;
+  max-width: 266px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.om-node-body {
+  box-sizing: border-box;
+  padding: 7px 13px;
+  border-radius: 9px;
+  background: var(--om-node-bg);
+  border: 1px solid var(--om-node-border);
+  color: var(--om-text);
+  font-size: 14px;
+  line-height: 1.4;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.om-node-text {
+  display: block;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.om-node:hover .om-node-body {
+  border-color: var(--interactive-accent);
+}
+
+.om-node.is-selected .om-node-body {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px var(--interactive-accent-hover, var(--interactive-accent));
+}
+
+.om-node.is-empty .om-node-body {
+  min-width: 88px;
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+
+.om-node.is-empty .om-node-text {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+/* 划掉（删除线）：文字加中划线并降低存在感 */
+.om-node.is-done .om-node-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.om-node.is-root .om-node-body {
+  background: var(--om-root-bg);
+  border-color: var(--om-root-bg);
+  color: var(--om-root-text);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.om-node.is-dragging {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.om-node.is-drop-child .om-node-body {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px var(--interactive-accent), 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+/* 作为兄弟插入：下方显示插入线（插入到目标之后） */
+.om-node.is-drop-sibling .om-node-body {
+  position: relative;
+  border-color: var(--interactive-accent);
+}
+
+.om-node.is-drop-sibling .om-node-body::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+}
+
+/* 收起 / 展开按钮（参考幕布：悬浮才出现；收起时常显数量） */
+.om-collapse {
+  position: absolute;
+  top: 50%;
+  right: -9px;
+  transform: translateY(-50%);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  border: 1px solid var(--om-node-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  z-index: 1;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.om-node:hover .om-collapse,
+.om-node.is-selected .om-collapse,
+.om-node.is-collapsed .om-collapse,
+.om-collapse.is-collapsed {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 收起态：圆点用强调色，未悬浮也一眼可见 */
+.om-collapse.is-collapsed {
+  background: var(--background-secondary-alt, var(--background-primary));
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+  font-weight: 700;
+}
+
+.om-collapse:hover {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: var(--interactive-accent);
+}
+
+.om-node.is-root .om-collapse {
+  background: var(--om-root-bg);
+  color: var(--om-root-text);
+  border-color: var(--om-root-text);
+}
+
+.om-node.is-root .om-collapse:hover {
+  background: var(--om-root-text);
+  color: var(--om-root-bg);
+}
+
+/* 编辑输入框 */
+.om-node-input {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 7px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--interactive-accent);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 14px;
+  line-height: 1.4;
+  font-family: inherit;
+  outline: none;
+  box-shadow: none;
+  z-index: 5;
+}
+
+/* 覆盖主题对 input:focus 的粗描边 / 光圈，保持 1px 细边框 */
+.om-node-input:focus,
+.om-node-input:focus-visible {
+  border: 1px solid var(--interactive-accent);
+  outline: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* ---------------- 大纲视图 ---------------- */
+
+.om-outline {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 10px 8px 60px;
+  outline: none;
+}
+
+.om-ol-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  position: relative;
+}
+
+.om-ol-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+/* 选中/聚焦行不加特殊底色或强调条，只保留文字光标 */
+.om-ol-row.is-selected {
+  background: transparent;
+  box-shadow: none;
+}
+
+.om-ol-row.is-selected:hover {
+  background: var(--background-modifier-hover);
+}
+
+/* 用元素+类压过 Obsidian 全局 button 的浅色方块样式 */
+.om-ol-row button.om-ol-toggle {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 20px;
+  padding: 0;
+  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  opacity: 0.75;
+  cursor: pointer;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.om-ol-row button.om-ol-toggle:hover {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* 展开态：平时显示小圆点占位（同叶子节点标记），鼠标悬浮该行才切换成箭头；收起态常显箭头 */
+.om-ol-row button.om-ol-toggle.is-expanded {
+  opacity: 1;
+  visibility: visible;
+  color: var(--text-faint);
+}
+
+.om-ol-row button.om-ol-toggle.is-expanded::before {
+  content: '';
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.om-ol-row button.om-ol-toggle.is-expanded svg {
+  display: none;
+}
+
+.om-ol-row:hover button.om-ol-toggle.is-expanded {
+  opacity: 0.75;
+  color: var(--text-faint);
+}
+
+.om-ol-row:hover button.om-ol-toggle.is-expanded::before {
+  display: none;
+}
+
+.om-ol-row:hover button.om-ol-toggle.is-expanded svg {
+  display: block;
+}
+
+.om-ol-row button.om-ol-toggle.is-collapsed {
+  opacity: 1;
+  color: var(--text-muted);
+}
+
+.om-ol-toggle svg {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+
+.om-ol-toggle.is-collapsed svg {
+  transform: rotate(0deg);
+}
+
+.om-ol-dot {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 20px;
+  position: relative;
+}
+
+.om-ol-dot::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 9px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.om-ol-text {
+  flex: 1 1 auto;
+  min-width: 4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-normal);
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.om-ol-text:empty::before {
+  content: '空节点';
+  color: var(--text-faint);
+}
+
+.om-ol-text:focus {
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+/* ---------------- 底部提示 ---------------- */
+
+/* 正常界面不再显示底部提示条，只用于加载/解析错误 */
+.om-hint {
+  display: none;
+}
+
+.om-hint.is-error {
+  display: block;
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--text-error);
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+
+/* ---------------- 弹窗（Emoji 选择器） ---------------- */
+
+.om-modal-shell {
+  width: min(560px, 92vw);
+}
+
+.om-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.om-modal-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 14px;
+}
+
+/* 文件列表图标与扩展名标签交给 Obsidian 默认渲染，插件不覆盖。 */
+
+/* ---------------- Emoji 选择器 ---------------- */
+
+.om-emoji-list {
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.om-emoji-group + .om-emoji-group {
+  margin-top: 12px;
+}
+
+.om-emoji-group-name {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  margin-bottom: 4px;
+  letter-spacing: 0.04em;
+}
+
+.om-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 2px;
+}
+
+/* 元素+类压过 Obsidian 全局 button 样式 */
+button.om-emoji-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+button.om-emoji-btn:hover {
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+}

@@ -1,0 +1,559 @@
+// 纯数据模型：不依赖 obsidian / DOM，可在 Node 测试里直接跑。
+// 所有变更函数都返回新文档（不可变），视图用旧引用当撤销快照。
+//
+// 数据格式（.mind）：
+//   { "format": "obsidian-mind", "version": 1, "root": { id, text, collapsed?, children: [...] } }
+// 一张图 = 一棵大纲树。导图是这棵树按层级自动排布出来的投影，不存坐标。
+
+export const MIND_FORMAT = 'obsidian-mind' as const;
+export const MIND_VERSION = 1 as const;
+export const MAX_UNDO = 100;
+
+export interface MindNode {
+  id: string;
+  text: string;
+  /** 折叠状态（可选，默认展开） */
+  collapsed?: boolean;
+  /** 删除线（可选，默认无）。只影响样式，不影响层级与文字 */
+  done?: boolean;
+  children: MindNode[];
+}
+
+export interface MindDoc {
+  format: typeof MIND_FORMAT;
+  version: typeof MIND_VERSION;
+  root: MindNode;
+}
+
+export class MindParseError extends Error {}
+
+let idCounter = 0;
+export function generateId(): string {
+  idCounter += 1;
+  return `n_${Date.now().toString(36)}_${idCounter.toString(36)}`;
+}
+
+export function createNode(text = ''): MindNode {
+  return { id: generateId(), text, children: [] };
+}
+
+export function createDoc(rootText = '中心主题'): MindDoc {
+  return { format: MIND_FORMAT, version: MIND_VERSION, root: createNode(rootText) };
+}
+
+export function cloneDoc(doc: MindDoc): MindDoc {
+  return structuredClone(doc);
+}
+
+// ---------------------------------------------------------------------------
+// 解析 / 序列化（含自动修复）
+// ---------------------------------------------------------------------------
+
+export interface ParseResult {
+  doc: MindDoc;
+  blank: boolean;
+}
+
+function sanitizeNode(raw: unknown, seen: Set<string>): MindNode {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  let id = typeof obj.id === 'string' && obj.id ? obj.id : generateId();
+  while (seen.has(id)) id = generateId();
+  seen.add(id);
+  const text = typeof obj.text === 'string' ? obj.text : obj.text == null ? '' : String(obj.text);
+  const childrenRaw = Array.isArray(obj.children) ? obj.children : [];
+  const children = childrenRaw.map((c) => sanitizeNode(c, seen));
+  const node: MindNode = { id, text, children };
+  if (obj.collapsed === true) node.collapsed = true;
+  if (obj.done === true) node.done = true;
+  return node;
+}
+
+export function parseMind(text: string): ParseResult {
+  const trimmed = text.trim();
+  if (!trimmed) return { doc: createDoc(), blank: true };
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(trimmed);
+  } catch (e) {
+    throw new MindParseError(`不是合法的 JSON：${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (!raw || typeof raw !== 'object') throw new MindParseError('根数据不是对象');
+  const obj = raw as Record<string, unknown>;
+  if (!obj.root || typeof obj.root !== 'object') throw new MindParseError('缺少 root 节点');
+  const root = sanitizeNode(obj.root, new Set());
+  return { doc: { format: MIND_FORMAT, version: MIND_VERSION, root }, blank: false };
+}
+
+export function serializeMind(doc: MindDoc): string {
+  return JSON.stringify({ format: MIND_FORMAT, version: MIND_VERSION, root: doc.root }, null, 2);
+}
+
+// ---------------------------------------------------------------------------
+// 查询
+// ---------------------------------------------------------------------------
+
+export function findNode(root: MindNode, id: string): MindNode | null {
+  if (root.id === id) return root;
+  for (const c of root.children) {
+    const r = findNode(c, id);
+    if (r) return r;
+  }
+  return null;
+}
+
+export function findParent(root: MindNode, id: string): MindNode | null {
+  for (const c of root.children) {
+    if (c.id === id) return root;
+    const r = findParent(c, id);
+    if (r) return r;
+  }
+  return null;
+}
+
+export function subtreeIds(node: MindNode, out = new Set<string>()): Set<string> {
+  out.add(node.id);
+  for (const c of node.children) subtreeIds(c, out);
+  return out;
+}
+
+export interface FlatNode {
+  id: string;
+  text: string;
+  depth: number;
+  parentId: string | null;
+  hasChildren: boolean;
+  collapsed: boolean;
+}
+
+export function flattenVisible(doc: MindDoc): FlatNode[] {
+  const out: FlatNode[] = [];
+  const walk = (node: MindNode, depth: number, parentId: string | null): void => {
+    out.push({
+      id: node.id,
+      text: node.text,
+      depth,
+      parentId,
+      hasChildren: node.children.length > 0,
+      collapsed: node.collapsed === true,
+    });
+    if (node.collapsed !== true) {
+      for (const c of node.children) walk(c, depth + 1, node.id);
+    }
+  };
+  walk(doc.root, 0, null);
+  return out;
+}
+
+// 全部节点（无视折叠），大纲视图与搜索用
+export function flattenAll(doc: MindDoc): FlatNode[] {
+  const out: FlatNode[] = [];
+  const walk = (node: MindNode, depth: number, parentId: string | null): void => {
+    out.push({
+      id: node.id,
+      text: node.text,
+      depth,
+      parentId,
+      hasChildren: node.children.length > 0,
+      collapsed: node.collapsed === true,
+    });
+    for (const c of node.children) walk(c, depth + 1, node.id);
+  };
+  walk(doc.root, 0, null);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// 变更（不可变）
+// ---------------------------------------------------------------------------
+
+export function updateText(doc: MindDoc, id: string, text: string): MindDoc {
+  if (findNode(doc.root, id)?.text === text) return doc;
+  const next = cloneDoc(doc);
+  const node = findNode(next.root, id);
+  if (!node) return doc;
+  node.text = text;
+  return next;
+}
+
+/** 切换删除线（幕布式「划掉」），只改样式不影响结构 */
+export function toggleDone(doc: MindDoc, id: string): MindDoc {
+  const target = findNode(doc.root, id);
+  if (!target) return doc;
+  const next = cloneDoc(doc);
+  const node = findNode(next.root, id);
+  if (!node) return doc;
+  if (node.done) delete node.done;
+  else node.done = true;
+  return next;
+}
+
+/** 批量设置删除线；value 省略表示逐个取反 */
+export function setDone(doc: MindDoc, ids: string[], value?: boolean): MindDoc {
+  let next = doc;
+  for (const id of ids) {
+    const node = findNode(next.root, id);
+    if (!node) continue;
+    const want = value ?? !node.done;
+    if ((node.done === true) === want) continue;
+    next = toggleDone(next, id);
+  }
+  return next;
+}
+
+export function toggleCollapse(doc: MindDoc, id: string): MindDoc {
+  const target = findNode(doc.root, id);
+  if (!target || target.children.length === 0) return doc;
+  const next = cloneDoc(doc);
+  const node = findNode(next.root, id);
+  if (!node) return doc;
+  if (node.collapsed) delete node.collapsed;
+  else node.collapsed = true;
+  return next;
+}
+
+export function setCollapsed(doc: MindDoc, id: string, collapsed: boolean): MindDoc {
+  const target = findNode(doc.root, id);
+  if (!target || target.children.length === 0) return doc;
+  if ((target.collapsed === true) === collapsed) return doc;
+  const next = cloneDoc(doc);
+  const node = findNode(next.root, id);
+  if (!node) return doc;
+  if (collapsed) node.collapsed = true;
+  else delete node.collapsed;
+  return next;
+}
+
+export interface AddResult {
+  doc: MindDoc;
+  nodeId: string;
+}
+
+export function addChild(doc: MindDoc, parentId: string, text = ''): AddResult {
+  const parent = findNode(doc.root, parentId);
+  if (!parent) return { doc, nodeId: '' };
+  const next = cloneDoc(doc);
+  const target = findNode(next.root, parentId);
+  if (!target) return { doc, nodeId: '' };
+  const child = createNode(text);
+  target.children.push(child);
+  delete target.collapsed; // 新增子节点时自动展开父节点
+  return { doc: next, nodeId: child.id };
+}
+
+export function addSibling(doc: MindDoc, siblingId: string, text = ''): AddResult {
+  const parent = findParent(doc.root, siblingId);
+  if (!parent) return { doc, nodeId: '' }; // 根节点没有兄弟
+  const next = cloneDoc(doc);
+  const target = findParent(next.root, siblingId);
+  if (!target) return { doc, nodeId: '' };
+  const idx = target.children.findIndex((c) => c.id === siblingId);
+  const node = createNode(text);
+  target.children.splice(idx + 1, 0, node);
+  return { doc: next, nodeId: node.id };
+}
+
+export interface RemoveResult {
+  doc: MindDoc;
+  removed: boolean;
+}
+
+export function removeNode(doc: MindDoc, id: string): RemoveResult {
+  if (doc.root.id === id) return { doc, removed: false };
+  if (!findNode(doc.root, id)) return { doc, removed: false };
+  const next = cloneDoc(doc);
+  const parent = findParent(next.root, id);
+  if (!parent) return { doc, removed: false };
+  parent.children = parent.children.filter((c) => c.id !== id);
+  return { doc: next, removed: true };
+}
+
+export interface RemoveManyResult {
+  doc: MindDoc;
+  removed: boolean;
+  count: number;
+}
+
+/** 批量删除：忽略根节点，并自动跳过“祖先也在集合里”的节点（删除祖先时子节点随之移除）。 */
+export function removeNodes(doc: MindDoc, ids: Iterable<string>): RemoveManyResult {
+  const set = new Set(ids);
+  set.delete(doc.root.id);
+  if (set.size === 0) return { doc, removed: false, count: 0 };
+
+  const targets = [...set].filter((id) => {
+    if (!findNode(doc.root, id)) return false;
+    let p = findParent(doc.root, id);
+    while (p) {
+      if (set.has(p.id)) return false;
+      p = findParent(doc.root, p.id);
+    }
+    return true;
+  });
+  if (targets.length === 0) return { doc, removed: false, count: 0 };
+
+  const next = cloneDoc(doc);
+  let count = 0;
+  for (const id of targets) {
+    const parent = findParent(next.root, id);
+    if (!parent) continue;
+    parent.children = parent.children.filter((c) => c.id !== id);
+    count++;
+  }
+  return count > 0
+    ? { doc: next, removed: true, count }
+    : { doc, removed: false, count: 0 };
+}
+
+export function moveNode(doc: MindDoc, id: string, newParentId: string, index: number): MindDoc {
+  if (id === newParentId) return doc;
+  const node = findNode(doc.root, id);
+  if (!node) return doc;
+  if (doc.root.id === id) return doc; // 根节点不能移动
+  if (subtreeIds(node).has(newParentId)) return doc; // 不能移进自己的子树
+  if (!findNode(doc.root, newParentId)) return doc;
+
+  const next = cloneDoc(doc);
+  const oldParent = findParent(next.root, id);
+  const moving = findNode(next.root, id);
+  if (!oldParent || !moving) return doc;
+  oldParent.children = oldParent.children.filter((c) => c.id !== id);
+  const newParent = findNode(next.root, newParentId);
+  if (!newParent) return doc;
+  const clamped = Math.max(0, Math.min(index, newParent.children.length));
+  newParent.children.splice(clamped, 0, moving);
+  delete newParent.collapsed;
+  return next;
+}
+
+/** 缩进（幕布 Tab）：成为上一个兄弟节点的最后一个子节点 */
+export function indentNode(doc: MindDoc, id: string): MindDoc {
+  const parent = findParent(doc.root, id);
+  if (!parent) return doc;
+  const idx = parent.children.findIndex((c) => c.id === id);
+  if (idx <= 0) return doc;
+  const prevId = parent.children[idx - 1].id;
+
+  const next = cloneDoc(doc);
+  const nParent = findParent(next.root, id);
+  if (!nParent) return doc;
+  const nIdx = nParent.children.findIndex((c) => c.id === id);
+  const [moving] = nParent.children.splice(nIdx, 1);
+  const prev = findNode(next.root, prevId);
+  if (!moving || !prev) return doc;
+  prev.children.push(moving);
+  delete prev.collapsed;
+  return next;
+}
+
+/** 提升（幕布 Shift+Tab）：移动到父节点之后，成为父节点的兄弟 */
+export function outdentNode(doc: MindDoc, id: string): MindDoc {
+  const parent = findParent(doc.root, id);
+  if (!parent) return doc;
+  const grand = findParent(doc.root, parent.id);
+  if (!grand) return doc; // 父节点是根，无法提升
+
+  const next = cloneDoc(doc);
+  const nParent = findParent(next.root, id);
+  if (!nParent) return doc;
+  const nIdx = nParent.children.findIndex((c) => c.id === id);
+  const [moving] = nParent.children.splice(nIdx, 1);
+  const nGrand = findParent(next.root, nParent.id);
+  if (!moving || !nGrand) return doc;
+  const pIdx = nGrand.children.findIndex((c) => c.id === nParent.id);
+  nGrand.children.splice(pIdx + 1, 0, moving);
+  return next;
+}
+
+/** 同级上下移动；delta=-1 上移，+1 下移 */
+export function moveSibling(doc: MindDoc, id: string, delta: -1 | 1): MindDoc {
+  const parent = findParent(doc.root, id);
+  if (!parent) return doc;
+  const idx = parent.children.findIndex((c) => c.id === id);
+  const target = idx + delta;
+  if (idx < 0 || target < 0 || target >= parent.children.length) return doc;
+  const next = cloneDoc(doc);
+  const nParent = findParent(next.root, id);
+  if (!nParent) return doc;
+  const [item] = nParent.children.splice(idx, 1);
+  nParent.children.splice(target, 0, item);
+  return next;
+}
+
+/** 把 id 移动到 refId 之后，成为 refId 的下一个兄弟（拖动落点用） */
+export function moveAfterSibling(doc: MindDoc, id: string, refId: string): MindDoc {
+  if (id === refId) return doc;
+  if (doc.root.id === id) return doc;
+  const node = findNode(doc.root, id);
+  const ref = findNode(doc.root, refId);
+  if (!node || !ref) return doc;
+  if (subtreeIds(node).has(refId)) return doc; // 不能挪到自己后代之后
+  if (!findParent(doc.root, refId)) return doc; // ref 是根则无兄弟
+
+  const next = cloneDoc(doc);
+  const moving = findNode(next.root, id);
+  const oldParent = findParent(next.root, id);
+  if (!moving || !oldParent) return doc;
+  oldParent.children = oldParent.children.filter((c) => c.id !== id);
+
+  const nRefParent = findParent(next.root, refId);
+  const nRef = findNode(next.root, refId);
+  if (!nRef || !nRefParent) return doc;
+  const idx = nRefParent.children.findIndex((c) => c.id === refId);
+  nRefParent.children.splice(idx + 1, 0, moving);
+  delete nRefParent.collapsed;
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// 布局（纯函数）：向右的逻辑树。sizes 由视图测量后传入，测试里传桩值。
+// ---------------------------------------------------------------------------
+
+export interface NodeSize {
+  width: number;
+  height: number;
+}
+
+export interface LayoutBox {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  depth: number;
+  parentId: string | null;
+}
+
+export interface LayoutEdge {
+  fromId: string;
+  toId: string;
+}
+
+export interface LayoutResult {
+  boxes: Map<string, LayoutBox>;
+  edges: LayoutEdge[];
+  width: number;
+  height: number;
+}
+
+export interface LayoutOptions {
+  hGap?: number;
+  vGap?: number;
+  padding?: number;
+}
+
+export function layoutRightward(
+  doc: MindDoc,
+  sizeOf: (node: MindNode) => NodeSize,
+  opts: LayoutOptions = {},
+): LayoutResult {
+  const hGap = opts.hGap ?? 44;
+  const vGap = opts.vGap ?? 16;
+  const padding = opts.padding ?? 32;
+
+  const boxes = new Map<string, LayoutBox>();
+  const edges: LayoutEdge[] = [];
+
+  // 每层最大节点宽度 → 每层起始 x
+  const maxWidthAtDepth: number[] = [];
+  const collect = (node: MindNode, depth: number): void => {
+    const w = sizeOf(node).width;
+    maxWidthAtDepth[depth] = Math.max(maxWidthAtDepth[depth] ?? 0, w);
+    if (node.collapsed !== true) {
+      for (const c of node.children) collect(c, depth + 1);
+    }
+  };
+  collect(doc.root, 0);
+
+  const colX: number[] = [];
+  let acc = padding;
+  for (let d = 0; d < maxWidthAtDepth.length; d += 1) {
+    colX[d] = acc;
+    acc += (maxWidthAtDepth[d] ?? 0) + hGap;
+  }
+
+  // 子树竖直高度：leaf = 自身高；否则 = 子节点总高（含间距），最小不小于自身高
+  const extentCache = new Map<string, number>();
+  const extentOf = (node: MindNode): number => {
+    const cached = extentCache.get(node.id);
+    if (cached !== undefined) return cached;
+    const own = sizeOf(node).height;
+    if (node.collapsed === true || node.children.length === 0) {
+      extentCache.set(node.id, own);
+      return own;
+    }
+    let sum = 0;
+    node.children.forEach((c, i) => {
+      sum += extentOf(c);
+      if (i < node.children.length - 1) sum += vGap;
+    });
+    const result = Math.max(own, sum);
+    extentCache.set(node.id, result);
+    return result;
+  };
+
+  const place = (node: MindNode, depth: number, top: number): void => {
+    const s = sizeOf(node);
+    const ext = extentOf(node);
+    const x = colX[depth] ?? padding;
+    const visibleChildren = node.collapsed === true ? [] : node.children;
+
+    if (visibleChildren.length === 0) {
+      const y = top + (ext - s.height) / 2;
+      boxes.set(node.id, {
+        id: node.id,
+        x,
+        y,
+        width: s.width,
+        height: s.height,
+        depth,
+        parentId: null,
+      });
+      return;
+    }
+
+    let childrenSum = 0;
+    visibleChildren.forEach((c, i) => {
+      childrenSum += extentOf(c);
+      if (i < visibleChildren.length - 1) childrenSum += vGap;
+    });
+    let cursor = top + (ext - childrenSum) / 2;
+    let firstCenterY = 0;
+    let lastCenterY = 0;
+    visibleChildren.forEach((c, i) => {
+      place(c, depth + 1, cursor);
+      const cb = boxes.get(c.id);
+      if (cb) {
+        const cy = cb.y + cb.height / 2;
+        if (i === 0) firstCenterY = cy;
+        lastCenterY = cy;
+        edges.push({ fromId: node.id, toId: c.id });
+        cb.parentId = node.id;
+      }
+      cursor += extentOf(c) + vGap;
+    });
+
+    const centerY = (firstCenterY + lastCenterY) / 2;
+    boxes.set(node.id, {
+      id: node.id,
+      x,
+      y: centerY - s.height / 2,
+      width: s.width,
+      height: s.height,
+      depth,
+      parentId: null,
+    });
+  };
+
+  place(doc.root, 0, padding);
+
+  let width = 0;
+  let height = 0;
+  boxes.forEach((b) => {
+    width = Math.max(width, b.x + b.width);
+    height = Math.max(height, b.y + b.height);
+  });
+  width += padding;
+  height += padding;
+
+  return { boxes, edges, width, height };
+}

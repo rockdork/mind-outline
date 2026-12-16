@@ -1,0 +1,2327 @@
+import { FileView, Menu, Notice, TFile, WorkspaceLeaf } from 'obsidian';
+import type MindPlugin from './main';
+import type { LayoutResult, MindDoc, MindNode, NodeSize } from './model';
+import {
+  MAX_UNDO,
+  addChild,
+  addSibling,
+  cloneDoc,
+  createDoc,
+  findNode,
+  findParent,
+  flattenAll,
+  flattenVisible,
+  indentNode,
+  layoutRightward,
+  moveAfterSibling,
+  moveNode,
+  moveSibling,
+  outdentNode,
+  parseMind,
+  removeNode,
+  removeNodes,
+  serializeMind,
+  setCollapsed,
+  setDone,
+  MindParseError,
+  subtreeIds,
+  toggleCollapse,
+  updateText,
+} from './model';
+import {
+  buildEdgePaths,
+  buildExportSvg,
+  createNodeEl,
+  downloadBlob,
+  rasterizeSvgToPng,
+} from './render';
+import type { Rect } from './render';
+import { MIND_ICON_ID, icon } from './icons';
+import { EmojiPickerModal } from './emoji';
+import { joinVaultPath, sanitizeFileName } from './modals';
+
+export const VIEW_TYPE_MIND = 'obsidian-mind-view';
+export const MIND_EXTENSION = 'mind';
+const SAVE_DELAY = 300;
+
+interface HelpRow {
+  label: string;
+  keys: string[];
+}
+
+const HELP_ROWS: HelpRow[] = [
+  { label: '选中节点', keys: ['单击'] },
+  { label: '多选节点', keys: ['Shift/⌘', '单击'] },
+  { label: '框选节点', keys: ['拖空白'] },
+  { label: '编辑文字', keys: ['双击', 'F2'] },
+  { label: '直接打字替换', keys: ['字符键'] },
+  { label: '粘贴为子节点', keys: ['Ctrl/⌘', 'V'] },
+  { label: '撤销 / 重做', keys: ['Ctrl/⌘', 'Z'] },
+  { label: '加子节点', keys: ['Tab'] },
+  { label: '加兄弟节点', keys: ['Enter'] },
+  { label: '提升一级', keys: ['Shift', 'Tab'] },
+  { label: '降级为子节点', keys: ['Ctrl/⌘', ']'] },
+  { label: '折叠 / 展开', keys: ['空格'] },
+  { label: '划线', keys: ['F3'] },
+  { label: '删除节点', keys: ['Delete'] },
+  { label: '上下移动兄弟', keys: ['Alt', '↑↓'] },
+  { label: '插入 Emoji', keys: ['Ctrl/⌘', 'E'] },
+  { label: '拖动改层级', keys: ['拖节点'] },
+  { label: '平移画布', keys: ['滚轮'] },
+  { label: '缩放画布', keys: ['Ctrl/⌘', '滚轮'] },
+  { label: '适配视图', keys: ['Ctrl/⌘', '0'] },
+];
+
+type Mode = 'map' | 'outline';
+
+type Interaction =
+  | { kind: 'pan'; startX: number; startY: number; startTx: number; startTy: number }
+  | { kind: 'node'; id: string; startX: number; startY: number; moved: boolean }
+  | { kind: 'marquee'; startX: number; startY: number; base: Set<string> };
+
+export class MindFileView extends FileView {
+  plugin: MindPlugin;
+
+  private doc: MindDoc = createDoc();
+  private mode: Mode = 'map';
+  private selectedId: string | null = null;
+  private selectedIds: Set<string> = new Set();
+  private editingId: string | null = null;
+  private editCaret: number | null = null;
+  private finishEdit: ((commit: boolean) => void) | null = null;
+
+  private undoStack: MindDoc[] = [];
+  private redoStack: MindDoc[] = [];
+  private lastCommitToken = '';
+  /** 刚新建并进入编辑的节点：其首次文字提交不再单独入撤销栈（与建节点合并一步） */
+  private mergeUndoId: string | null = null;
+
+  private loadError: string | null = null;
+  private loadedOnce = false;
+  private dirty = false;
+  private lastSavedText = '';
+  private writing = false;
+  private saveTimer: number | null = null;
+  /** 串行写盘链：避免保存与根节点改名交错、避免并发写同一文件 */
+  private saveChain: Promise<void> = Promise.resolve();
+  /** 每次加载/卸载文件递增，用来中止旧文件遗留的异步改名 */
+  private loadSeq = 0;
+
+  private scale = 1;
+  private tx = 0;
+  private ty = 0;
+  /** 用户是否手动调过缩放（没动过则每次打开仍自动适配窗口） */
+  private zoomTouched = false;
+  private zoomSaveTimer: number | null = null;
+  private layout: LayoutResult | null = null;
+  private readonly sizes = new Map<string, NodeSize>();
+  private interaction: Interaction | null = null;
+  /** 自行判定节点双击：不依赖浏览器 dblclick（可能被重定向/吞掉） */
+  private lastDownId: string | null = null;
+  private lastDownTime = 0;
+  private lastDownX = 0;
+  private lastDownY = 0;
+  private dropTargetId: string | null = null;
+  private dropTargetMode: 'child' | 'sibling' | null = null;
+  /** 根节点改名后同步重命名 .mind 文件（防抖 + 串行，避免连续输入时反复改名） */
+  private renameTimer: number | null = null;
+  private renameChain: Promise<void> = Promise.resolve();
+  private marqueeEl: HTMLElement | null = null;
+  private keydownBound = false;
+  /** transform 的 rAF 合帧句柄：wheel/拖拽高频事件合并到每帧一次 */
+  private frameHandle: number | null = null;
+
+  private toolbarEl!: HTMLElement;
+  private zoomLabelEl!: HTMLButtonElement;
+  private bodyEl!: HTMLElement;
+  private mapAreaEl!: HTMLElement;
+  private worldEl!: HTMLElement;
+  private edgeSvgEl!: SVGSVGElement;
+  private nodesLayerEl!: HTMLElement;
+  private outlineEl!: HTMLElement;
+  private hintEl!: HTMLElement;
+
+  private modeBtn!: HTMLButtonElement;
+  private addBtn!: HTMLButtonElement;
+  private delBtn!: HTMLButtonElement;
+  private indentBtn!: HTMLButtonElement;
+  private outdentBtn!: HTMLButtonElement;
+  private undoBtn!: HTMLButtonElement;
+  private redoBtn!: HTMLButtonElement;
+
+  constructor(leaf: WorkspaceLeaf, plugin: MindPlugin) {
+    super(leaf);
+    this.plugin = plugin;
+    this.navigation = true;
+
+    this.registerEvent(
+      this.app.workspace.on('active-leaf-change', () => {
+        if (this.app.workspace.activeLeaf?.view !== this) return;
+        if (this.mode !== 'map' || this.editingId) return;
+        const ae = document.activeElement;
+        if (!ae || ae === document.body || !this.contentEl.contains(ae)) {
+          this.mapAreaEl?.focus();
+        }
+      }),
+    );
+  }
+
+  private bindViewKeydownOnce(): void {
+    if (this.keydownBound) return;
+    this.keydownBound = true;
+    this.contentEl.addEventListener('keydown', (e) => this.onViewKeydown(e), true);
+    this.contentEl.addEventListener('paste', (e) => this.onViewPaste(e), true);
+  }
+
+  /**
+   * 选中节点但没在编辑（焦点不在输入框/可编辑文本）时，粘贴剪贴板文本：
+   * 每行作为一个新子节点挂到选中节点下（空行忽略）。
+   */
+  private onViewPaste(e: ClipboardEvent): void {
+    if (this.editingId || !this.loadedOnce || this.loadError) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.('input, textarea, [contenteditable="true"], .om-node-input, .om-ol-text')) {
+      return; // 正在编辑：走原生粘贴
+    }
+    const raw = e.clipboardData?.getData('text/plain') ?? '';
+    if (!raw.trim()) return;
+
+    const parentId =
+      this.selectedId && findNode(this.doc.root, this.selectedId)
+        ? this.selectedId
+        : this.doc.root.id;
+    const lines = raw
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    if (lines.length === 0) return;
+
+    e.preventDefault();
+    let next = this.doc;
+    const created: string[] = [];
+    for (const line of lines) {
+      const res = addChild(next, parentId, line);
+      if (!res.nodeId) break;
+      next = res.doc;
+      created.push(res.nodeId);
+    }
+    if (created.length === 0) return;
+    const lastId = created[created.length - 1];
+    this.commit(next);
+    this.setSelected(lastId);
+    if (this.mode === 'map') this.mapAreaEl.focus();
+    else this.focusOutlineNode(lastId);
+  }
+
+  getViewType(): string {
+    return VIEW_TYPE_MIND;
+  }
+
+  getDisplayText(): string {
+    return this.file?.basename ?? '思维导图';
+  }
+
+  getIcon(): string {
+    return MIND_ICON_ID;
+  }
+
+  canAcceptExtension(extension: string): boolean {
+    return extension.toLowerCase() === MIND_EXTENSION;
+  }
+
+  async onClose(): Promise<void> {
+    if (this.finishEdit) this.finishEdit(true);
+    await this.settlePendingRename();
+    await this.flushSave();
+    this.persistZoomNow();
+    this.clearZoomSaveTimer();
+    this.loadSeq += 1;
+    if (this.saveTimer) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (this.frameHandle !== null) {
+      window.cancelAnimationFrame(this.frameHandle);
+      this.frameHandle = null;
+    }
+  }
+
+  async onUnloadFile(_file: TFile): Promise<void> {
+    if (this.finishEdit) this.finishEdit(true);
+    await this.settlePendingRename();
+    await this.flushSave();
+    this.persistZoomNow();
+    this.clearZoomSaveTimer();
+    this.loadSeq += 1;
+    this.clearRenameTimer();
+    if (this.saveTimer) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.interaction = null;
+    this.dropTargetId = null;
+    this.dropTargetMode = null;
+    this.lastDownId = null;
+    this.editingId = null;
+    this.loadedOnce = false;
+    this.sizes.clear();
+    this.layout = null;
+  }
+
+  async onLoadFile(_file: TFile): Promise<void> {
+    this.loadSeq += 1;
+    this.clearRenameTimer();
+    if (this.frameHandle !== null) {
+      window.cancelAnimationFrame(this.frameHandle);
+      this.frameHandle = null;
+    }
+    this.interaction = null;
+    this.dropTargetId = null;
+    this.dropTargetMode = null;
+    this.marqueeEl = null;
+    this.lastDownId = null;
+    this.lastDownTime = 0;
+    this.mergeUndoId = null;
+    this.selectedId = null;
+    this.selectedIds = new Set();
+    this.editingId = null;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.lastCommitToken = '';
+    this.loadError = null;
+    this.loadedOnce = false;
+    this.dirty = false;
+    this.writing = false;
+    this.mode = 'map';
+    this.scale = 1;
+    this.tx = 0;
+    this.ty = 0;
+    this.zoomTouched = false;
+    this.clearZoomSaveTimer();
+    this.doc = createDoc();
+    this.sizes.clear();
+
+    this.buildShell();
+
+    let text = '';
+    try {
+      if (!this.file) throw new Error('没有关联文件');
+      text = await this.app.vault.read(this.file);
+    } catch (e) {
+      this.loadError = `读取文件失败：${e instanceof Error ? e.message : String(e)}`;
+      this.renderCurrent();
+      return;
+    }
+    this.lastSavedText = text;
+
+    let parsed;
+    try {
+      parsed = parseMind(text);
+    } catch (e) {
+      this.loadError =
+        e instanceof MindParseError
+          ? `文件解析失败：${e.message}（文件内容未被改动）`
+          : `文件解析失败：${e instanceof Error ? e.message : String(e)}`;
+      this.renderCurrent();
+      return;
+    }
+
+    if (parsed.blank) {
+      // 空文件：默认显示「中心主题」；关闭该设置时显示空根节点（首次编辑才落盘）
+      if (!this.plugin.settings.applyTemplateToBlank) parsed.doc.root.text = '';
+      this.doc = parsed.doc;
+      this.selectedId = this.doc.root.id;
+      this.selectedIds = new Set([this.selectedId]);
+    } else {
+      this.doc = parsed.doc;
+      this.selectedId = this.doc.root.id;
+      this.selectedIds = new Set([this.selectedId]);
+    }
+    this.loadedOnce = true;
+    this.renderCurrent();
+    const savedZoom = this.readSavedZoom();
+    window.setTimeout(() => {
+      if (savedZoom !== null) this.applyCenteredZoom(savedZoom);
+      else this.fitView(false);
+      if (this.app.workspace.activeLeaf?.view === this && !this.editingId) {
+        this.mapAreaEl?.focus();
+      }
+    }, 0);
+  }
+
+  // -------------------------------------------------------------------------
+  // 外壳与工具栏
+  // -------------------------------------------------------------------------
+
+  private buildShell(): void {
+    this.contentEl.empty();
+    this.contentEl.addClass('om-root');
+    this.bindViewKeydownOnce();
+
+    this.toolbarEl = this.contentEl.createDiv({ cls: 'om-toolbar' });
+
+    const mk = (
+      name: Parameters<typeof icon>[0],
+      label: string,
+      onClick: () => void,
+    ): HTMLButtonElement => {
+      const b = this.toolbarEl.createEl('button', {
+        cls: 'om-tbtn',
+        attr: { type: 'button', 'aria-label': label, title: label },
+      });
+      b.appendChild(icon(name));
+      b.addEventListener('click', onClick);
+      return b;
+    };
+
+    this.modeBtn = mk('list', '切换 导图/大纲', () => this.toggleMode());
+    this.toolbarEl.createDiv({ cls: 'om-sep' });
+    this.addBtn = mk('plus', '添加子节点 (Tab)', () => this.addChildAction());
+    this.delBtn = mk('trash', '删除节点 (Delete)', () => this.deleteAction());
+    this.indentBtn = mk('indent', '降级为上一个兄弟的子节点 (Cmd/Ctrl+])', () => this.indentAction());
+    this.outdentBtn = mk('outdent', '提升一级 (Shift+Tab)', () => this.outdentAction());
+    mk('smile', '插入 Emoji (Cmd/Ctrl+E)', () => this.openEmojiPicker());
+    this.toolbarEl.createDiv({ cls: 'om-sep' });
+    this.undoBtn = mk('undo', '撤销 (Cmd/Ctrl+Z)', () => this.undo());
+    this.redoBtn = mk('redo', '重做 (Cmd/Ctrl+Shift+Z)', () => this.redo());
+    this.toolbarEl.createDiv({ cls: 'om-sep' });
+    mk('zoomOut', '缩小 (Cmd/Ctrl+-)', () => this.zoomBy(1 / 1.2));
+    this.zoomLabelEl = this.toolbarEl.createEl('button', {
+      cls: 'om-tbtn om-zoom-label',
+      attr: { type: 'button', title: '重置为 100%', 'aria-label': '缩放比例，点击重置为 100%' },
+    });
+    this.zoomLabelEl.setText('100%');
+    this.zoomLabelEl.addEventListener('click', () => this.resetZoom());
+    mk('zoomIn', '放大 (Cmd/Ctrl+=)', () => this.zoomBy(1.2));
+    mk('fit', '适配视图', () => this.fitView());
+    this.toolbarEl.createDiv({ cls: 'om-sep' });
+    mk('image', '导出 PNG', () => void this.exportImage('png'));
+    mk('download', '导出 SVG', () => void this.exportImage('svg'));
+
+    const mkMenu = (
+      name: Parameters<typeof icon>[0],
+      label: string,
+      items: { title: string; onClick: () => void }[],
+    ): HTMLButtonElement => {
+      const b = this.toolbarEl.createEl('button', {
+        cls: 'om-tbtn',
+        attr: { type: 'button', 'aria-label': label, title: label },
+      });
+      b.appendChild(icon(name));
+      b.addEventListener('click', (evt) => {
+        const menu = new Menu();
+        for (const it of items) {
+          menu.addItem((item) =>
+            item
+              .setTitle(it.title)
+              .onClick(() => {
+                it.onClick();
+              }),
+          );
+        }
+        menu.showAtMouseEvent(evt);
+      });
+      return b;
+    };
+
+    mkMenu('export', '导出为 Markdown / OPML / FreeMind / Mermaid', [
+      {
+        title: '导出为 Markdown 大纲（.md）',
+        onClick: () => void this.plugin.exportExternal('markdown'),
+      },
+      {
+        title: '导出为 OPML（幕布 / MindNode 等）',
+        onClick: () => void this.plugin.exportExternal('opml'),
+      },
+      {
+        title: '导出为 FreeMind（.mm）',
+        onClick: () => void this.plugin.exportExternal('freemind'),
+      },
+      {
+        title: '导出为 Mermaid mindmap（.mmd）',
+        onClick: () => void this.plugin.exportExternal('mermaid'),
+      },
+    ]);
+
+    // 工具栏右侧：快捷键入口（悬停展开面板，取代底部提示条）
+    const helpWrap = this.toolbarEl.createDiv({ cls: 'om-help' });
+    const helpBtn = helpWrap.createEl('button', {
+      cls: 'om-tbtn om-help-btn',
+      attr: { type: 'button', 'aria-label': '快捷键一览', 'aria-describedby': 'om-help-panel' },
+    });
+    helpBtn.appendChild(icon('keyboard'));
+    const helpPanel = helpWrap.createDiv({
+      cls: 'om-help-panel',
+      attr: { id: 'om-help-panel', role: 'tooltip' },
+    });
+    const helpCard = helpPanel.createDiv({ cls: 'om-help-card' });
+    const helpHead = helpCard.createDiv({ cls: 'om-help-head' });
+    helpHead.createSpan({ cls: 'om-help-title', text: '快捷键' });
+    helpHead.createSpan({ cls: 'om-help-sub', text: '导图画布' });
+    const helpGrid = helpCard.createDiv({ cls: 'om-help-grid' });
+    for (const row of HELP_ROWS) {
+      const r = helpGrid.createDiv({ cls: 'om-help-row' });
+      r.createSpan({ cls: 'om-help-label', text: row.label });
+      const keys = r.createSpan({ cls: 'om-keys' });
+      for (const k of row.keys) keys.createEl('kbd', { text: k });
+    }
+
+    this.bodyEl = this.contentEl.createDiv({ cls: 'om-body' });
+
+    this.mapAreaEl = this.bodyEl.createDiv({ cls: 'om-map' });
+    this.mapAreaEl.tabIndex = 0;
+    this.worldEl = this.mapAreaEl.createDiv({ cls: 'om-world' });
+
+    this.edgeSvgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.edgeSvgEl.classList.add('om-edges');
+    this.worldEl.appendChild(this.edgeSvgEl);
+    this.nodesLayerEl = this.worldEl.createDiv({ cls: 'om-nodes' });
+
+    this.outlineEl = this.bodyEl.createDiv({ cls: 'om-outline' });
+    this.outlineEl.style.display = 'none';
+
+    // 仅用于显示加载/解析错误；正常状态下隐藏
+    this.hintEl = this.contentEl.createDiv({ cls: 'om-hint' });
+
+    this.wireEvents();
+  }
+
+  private wireEvents(): void {
+    this.mapAreaEl.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+    this.mapAreaEl.addEventListener('pointermove', (e) => this.onPointerMove(e));
+    this.mapAreaEl.addEventListener('pointerup', (e) => this.onPointerUp(e));
+    this.mapAreaEl.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    // 指针捕获只在确实开始拖动后才设置（见 onPointerMove）：若在 pointerdown 时捕获，
+    // 浏览器会把后续 click/dblclick/contextmenu 的 target 重定向到 mapArea，
+    // 导致拿不到节点、双击不进入编辑、右键菜单也不出现。
+    this.mapAreaEl.addEventListener('dblclick', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('.om-collapse') || t.closest('.om-node-input')) return;
+      let el = t.closest('.om-node') as HTMLElement | null;
+      if (!el) {
+        const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+        if (hit?.closest('.om-collapse') || hit?.closest('.om-node-input')) return;
+        el = hit?.closest('.om-node') ?? null;
+      }
+      if (!el?.dataset.id) return;
+      // pointerdown 已经判定过双击并进入编辑时，不要重复 startEdit
+      if (this.editingId === el.dataset.id && this.worldEl.querySelector('.om-node-input')) return;
+      const textEl = el.querySelector('.om-node-text') as HTMLElement | null;
+      const caret = this.caretOffsetAt(textEl, e.clientX, e.clientY);
+      e.preventDefault();
+      this.startEdit(el.dataset.id, caret ?? undefined);
+    });
+    this.mapAreaEl.addEventListener('contextmenu', (e) => this.onContextMenu(e));
+    this.nodesLayerEl.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('.om-collapse')) {
+        const el = t.closest('.om-node') as HTMLElement | null;
+        if (el?.dataset.id) this.collapseAction(el.dataset.id);
+      }
+    });
+
+    this.outlineEl.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('.om-ol-toggle')) {
+        const row = t.closest('.om-ol-row') as HTMLElement | null;
+        if (row?.dataset.id) this.collapseAction(row.dataset.id);
+      }
+    });
+    this.outlineEl.addEventListener('input', (e) => this.onOutlineInput(e));
+    this.outlineEl.addEventListener('keydown', (e) => this.onOutlineKeydown(e));
+    this.outlineEl.addEventListener('contextmenu', (e) => this.onOutlineContextMenu(e));
+    this.outlineEl.addEventListener('focusin', (e) => {
+      const el = e.target as HTMLElement;
+      if (!el.classList?.contains('om-ol-text')) return;
+      const id = el.dataset.id;
+      if (id && (this.selectedId !== id || this.selectedIds.size !== 1)) {
+        this.setSelected(id);
+      }
+    });
+    this.outlineEl.addEventListener('focusout', (e) => {
+      const el = e.target as HTMLElement;
+      if (el.classList?.contains('om-ol-text')) {
+        this.lastCommitToken = '';
+        if (this.mergeUndoId && el.dataset.id === this.mergeUndoId) this.mergeUndoId = null;
+      }
+    });
+  }
+
+  private updateToolbar(): void {
+    const selId = this.selectedId;
+    const sel = selId ? findNode(this.doc.root, selId) : null;
+    const parent = selId ? findParent(this.doc.root, selId) : null;
+    const grand = parent ? findParent(this.doc.root, parent.id) : null;
+    const isRoot = selId === this.doc.root.id;
+    const hasPrevSibling = parent
+      ? parent.children.findIndex((c) => c.id === selId) > 0
+      : false;
+    const multi = this.selectedIds.size > 1;
+    const anyNonRoot = this.selectionIds().some((id) => id !== this.doc.root.id);
+
+    this.addBtn.disabled = !sel;
+    this.undoBtn.disabled = this.undoStack.length === 0;
+    this.redoBtn.disabled = this.redoStack.length === 0;
+    if (multi) {
+      this.delBtn.disabled = !anyNonRoot;
+      this.indentBtn.disabled = !anyNonRoot;
+      this.outdentBtn.disabled = !anyNonRoot;
+    } else {
+      this.delBtn.disabled = !sel || isRoot;
+      this.indentBtn.disabled = !sel || !hasPrevSibling;
+      this.outdentBtn.disabled = !sel || !grand;
+    }
+    this.modeBtn.setAttribute('aria-label', this.mode === 'map' ? '切换到大纲' : '切换到导图');
+    this.modeBtn.empty();
+    this.modeBtn.appendChild(icon(this.mode === 'map' ? 'list' : 'map'));
+  }
+
+  private selectionIds(): string[] {
+    const order = flattenAll(this.doc).map((f) => f.id);
+    return order.filter((id) => this.selectedIds.has(id));
+  }
+
+  private toggleMode(): void {
+    // 编辑中切换视图：先提交/结束当前输入，避免丢字
+    if (this.finishEdit) this.finishEdit(true);
+    this.editingId = null;
+    this.mode = this.mode === 'map' ? 'outline' : 'map';
+    this.renderCurrent();
+    if (this.mode === 'map') this.mapAreaEl?.focus();
+  }
+
+  // -------------------------------------------------------------------------
+  // 渲染入口
+  // -------------------------------------------------------------------------
+
+  private renderCurrent(): void {
+    this.updateToolbar();
+    if (this.loadError) {
+      this.mapAreaEl.style.display = 'none';
+      this.outlineEl.style.display = 'none';
+      this.hintEl.setText(this.loadError);
+      this.hintEl.addClass('is-error');
+      return;
+    }
+    this.hintEl.removeClass('is-error');
+    this.hintEl.setText('');
+    if (this.mode === 'map') {
+      this.mapAreaEl.style.display = '';
+      this.outlineEl.style.display = 'none';
+      this.renderMap();
+    } else {
+      this.mapAreaEl.style.display = 'none';
+      this.outlineEl.style.display = '';
+      this.renderOutline();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 导图渲染
+  // -------------------------------------------------------------------------
+
+  private renderMap(): void {
+    this.nodesLayerEl.empty();
+    this.edgeSvgEl.empty();
+    this.sizes.clear();
+    this.dropTargetId = null;
+    this.dropTargetMode = null;
+    if (!this.editingId) {
+      this.worldEl.querySelectorAll('.om-node-input').forEach((n) => n.remove());
+    }
+
+    const nodeById = new Map<string, MindNode>();
+    const collectNodes = (node: MindNode): void => {
+      nodeById.set(node.id, node);
+      for (const c of node.children) collectNodes(c);
+    };
+    collectNodes(this.doc.root);
+
+    const flat = flattenVisible(this.doc);
+    for (const f of flat) {
+      const node = nodeById.get(f.id);
+      if (!node) continue;
+      const el = createNodeEl({
+        id: f.id,
+        text: node.text,
+        isRoot: f.id === this.doc.root.id,
+        hasChildren: f.hasChildren,
+        collapsed: f.collapsed,
+        hiddenCount: f.collapsed ? subtreeIds(node).size - 1 : undefined,
+        done: node.done === true,
+      });
+      if (this.selectedIds.has(f.id)) el.addClass('is-selected');
+      this.nodesLayerEl.appendChild(el);
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      this.sizes.set(f.id, {
+        width: w > 0 ? w : 80,
+        height: h > 0 ? h : 32,
+      });
+    }
+
+    const layout = layoutRightward(this.doc, (n: MindNode) => {
+      return this.sizes.get(n.id) ?? { width: Math.max(60, n.text.length * 14 + 28), height: 32 };
+    });
+    this.layout = layout;
+
+    // 绝对定位每个节点
+    for (const box of layout.boxes.values()) {
+      const el = this.nodesLayerEl.querySelector(
+        `.om-node[data-id="${box.id}"]`,
+      ) as HTMLElement | null;
+      if (!el) continue;
+      el.style.left = `${box.x}px`;
+      el.style.top = `${box.y}px`;
+    }
+
+    // 连线
+    this.edgeSvgEl.setAttribute('width', String(Math.ceil(layout.width)));
+    this.edgeSvgEl.setAttribute('height', String(Math.ceil(layout.height)));
+    this.edgeSvgEl.setAttribute('viewBox', `0 0 ${Math.ceil(layout.width)} ${Math.ceil(layout.height)}`);
+    const ns = 'http://www.w3.org/2000/svg';
+    const childrenOf = new Map<string, Rect[]>();
+    for (const edge of layout.edges) {
+      const to = layout.boxes.get(edge.toId);
+      if (!to) continue;
+      const arr = childrenOf.get(edge.fromId);
+      if (arr) arr.push(to);
+      else childrenOf.set(edge.fromId, [to]);
+    }
+    for (const [fromId, kids] of childrenOf) {
+      const from = layout.boxes.get(fromId);
+      if (!from) continue;
+      // 一个父节点的所有线段合成单条 path：共用干线只描一次边，
+      // 拆成多条会把竖线重复叠加，看起来发粗、像重叠。
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', buildEdgePaths(from, kids).join(' '));
+      p.setAttribute('fill', 'none');
+      p.classList.add('om-edge');
+      this.edgeSvgEl.appendChild(p);
+    }
+
+    // 布局刚变，必须同步生效，走下一帧会闪一下错位
+    if (this.frameHandle !== null) {
+      window.cancelAnimationFrame(this.frameHandle);
+      this.frameHandle = null;
+    }
+    this.applyTransformNow();
+    if (this.editingId) this.mountEditor(this.editingId);
+  }
+
+  /** 立即写入 transform（用于布局刚变、必须同步生效的场合） */
+  private applyTransformNow(): void {
+    this.worldEl.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.scale})`;
+    if (this.zoomLabelEl) this.zoomLabelEl.setText(`${Math.round(this.scale * 100)}%`);
+  }
+
+  /**
+   * 合并到下一帧写入 transform。
+   * 触控板捏合每秒可产生上百个 wheel 事件，逐个同步写 style 会反复触发布局与重绘，
+   * 表现为缩放发涩、跟手性差。
+   */
+  private applyTransform(): void {
+    if (this.frameHandle !== null) return;
+    this.frameHandle = window.requestAnimationFrame(() => {
+      this.frameHandle = null;
+      this.applyTransformNow();
+    });
+  }
+
+  private static readonly MIN_ZOOM = 0.1;
+  private static readonly MAX_ZOOM = 3;
+
+  /** 以视口中心为锚点缩放到指定比例 */
+  private setZoom(next: number): void {
+    const area = this.mapAreaEl.getBoundingClientRect();
+    const px = area.width / 2;
+    const py = area.height / 2;
+    const wx = (px - this.tx) / this.scale;
+    const wy = (py - this.ty) / this.scale;
+    this.scale = Math.max(MindFileView.MIN_ZOOM, Math.min(MindFileView.MAX_ZOOM, next));
+    this.tx = px - wx * this.scale;
+    this.ty = py - wy * this.scale;
+    this.zoomTouched = true;
+    this.applyTransform();
+    this.schedulePersistZoom();
+  }
+
+  zoomBy(factor: number): void {
+    if (!this.layout) return;
+    this.setZoom(this.scale * factor);
+  }
+
+  resetZoom(): void {
+    if (!this.layout) return;
+    this.setZoom(1);
+  }
+
+  private fitView(persist = true): void {
+    if (!this.layout) return;
+    const area = this.mapAreaEl.getBoundingClientRect();
+    if (area.width === 0 || area.height === 0) return;
+    const pad = 40;
+    const sx = (area.width - pad * 2) / Math.max(1, this.layout.width);
+    const sy = (area.height - pad * 2) / Math.max(1, this.layout.height);
+    this.scale = Math.max(0.15, Math.min(1.2, Math.min(sx, sy)));
+    this.tx = (area.width - this.layout.width * this.scale) / 2;
+    this.ty = (area.height - this.layout.height * this.scale) / 2;
+    if (persist) {
+      this.zoomTouched = true;
+      this.schedulePersistZoom();
+    }
+    this.applyTransform();
+  }
+
+  /** 恢复上次缩放比例：保持比例，把整张图居中到视口 */
+  private applyCenteredZoom(scale: number): void {
+    if (!this.layout) return;
+    const area = this.mapAreaEl.getBoundingClientRect();
+    if (area.width === 0 || area.height === 0) return;
+    this.scale = Math.max(MindFileView.MIN_ZOOM, Math.min(MindFileView.MAX_ZOOM, scale));
+    this.tx = (area.width - this.layout.width * this.scale) / 2;
+    this.ty = (area.height - this.layout.height * this.scale) / 2;
+    this.applyTransformNow();
+  }
+
+  private zoomStorageKey(path: string): string {
+    return `obsidian-mind:zoom:${path}`;
+  }
+
+  private readZoomForPath(path: string): number | null {
+    try {
+      const key = this.zoomStorageKey(path);
+      const raw =
+        typeof this.app.loadLocalStorage === 'function'
+          ? this.app.loadLocalStorage(key)
+          : window.localStorage.getItem(key);
+      if (raw === null || raw === undefined) return null;
+      const n = typeof raw === 'number' ? raw : Number(raw);
+      if (!Number.isFinite(n) || n <= 0) return null;
+      return Math.max(MindFileView.MIN_ZOOM, Math.min(MindFileView.MAX_ZOOM, n));
+    } catch {
+      return null;
+    }
+  }
+
+  private readSavedZoom(): number | null {
+    const path = this.file?.path;
+    return path ? this.readZoomForPath(path) : null;
+  }
+
+  private persistZoomNow(): void {
+    if (!this.zoomTouched || !this.loadedOnce) return;
+    const path = this.file?.path;
+    if (!path) return;
+    try {
+      const key = this.zoomStorageKey(path);
+      if (typeof this.app.saveLocalStorage === 'function') {
+        this.app.saveLocalStorage(key, this.scale);
+      } else {
+        window.localStorage.setItem(key, String(this.scale));
+      }
+    } catch {
+      /* 本地存储不可用时忽略 */
+    }
+  }
+
+  private schedulePersistZoom(): void {
+    if (!this.zoomTouched || !this.loadedOnce) return;
+    this.clearZoomSaveTimer();
+    this.zoomSaveTimer = window.setTimeout(() => {
+      this.zoomSaveTimer = null;
+      this.persistZoomNow();
+    }, 300);
+  }
+
+  private clearZoomSaveTimer(): void {
+    if (this.zoomSaveTimer !== null) {
+      window.clearTimeout(this.zoomSaveTimer);
+      this.zoomSaveTimer = null;
+    }
+  }
+
+  /** 文件被重命名时迁移缩放记录 */
+  private moveSavedZoom(oldPath: string, newPath: string): void {
+    if (oldPath === newPath) return;
+    try {
+      if (typeof this.app.loadLocalStorage === 'function') {
+        const raw = this.app.loadLocalStorage(this.zoomStorageKey(oldPath));
+        if (raw === null || raw === undefined) return;
+        this.app.saveLocalStorage(this.zoomStorageKey(newPath), raw);
+        this.app.saveLocalStorage(this.zoomStorageKey(oldPath), null);
+      } else {
+        const oldKey = this.zoomStorageKey(oldPath);
+        const v = window.localStorage.getItem(oldKey);
+        if (v === null) return;
+        window.localStorage.setItem(this.zoomStorageKey(newPath), v);
+        window.localStorage.removeItem(oldKey);
+      }
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 大纲渲染
+  // -------------------------------------------------------------------------
+
+  private renderOutline(): void {
+    const prevScrollTop = this.outlineEl.scrollTop;
+    this.outlineEl.empty();
+    const rows = flattenVisible(this.doc);
+    for (const f of rows) {
+      const row = this.outlineEl.createDiv({ cls: 'om-ol-row' });
+      row.dataset.id = f.id;
+      row.style.paddingLeft = `${12 + f.depth * 20}px`;
+      if (this.selectedIds.has(f.id)) row.addClass('is-selected');
+
+      if (f.hasChildren) {
+        const t = row.createEl('button', {
+          cls: f.collapsed ? 'om-ol-toggle is-collapsed' : 'om-ol-toggle is-expanded',
+          attr: { type: 'button', 'aria-label': f.collapsed ? '展开' : '折叠' },
+        });
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        g.setAttribute('viewBox', '0 0 24 24');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', 'M9 6l6 6-6 6');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', 'currentColor');
+        path.setAttribute('stroke-width', '1.8');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        g.appendChild(path);
+        t.appendChild(g);
+      } else {
+        row.createDiv({ cls: 'om-ol-dot' });
+      }
+
+      const text = row.createDiv({ cls: 'om-ol-text' });
+      text.contentEditable = 'true';
+      text.dataset.id = f.id;
+      text.spellcheck = false;
+      text.setText(f.text.length === 0 ? '' : f.text);
+    }
+    this.outlineEl.scrollTop = prevScrollTop;
+  }
+
+  private onOutlineInput(e: Event): void {
+    const el = e.target as HTMLElement;
+    if (!el.classList?.contains('om-ol-text')) return;
+    const id = el.dataset.id;
+    if (!id) return;
+    const text = el.textContent ?? '';
+    if (this.selectedId !== id) this.setSelected(id);
+    const next = updateText(this.doc, id, text);
+    if (next !== this.doc) {
+      // 新建节点后的首次输入：与建节点合并成一步撤销
+      const mergeUndo = this.mergeUndoId === id;
+      if (mergeUndo) this.mergeUndoId = null;
+      this.commit(next, { coalesce: `ol:${id}`, render: false, skipUndoPush: mergeUndo });
+    }
+  }
+
+  private onOutlineKeydown(e: KeyboardEvent): void {
+    if (e.isComposing || e.keyCode === 229) return; // 输入法组合中，不拦截
+    const el = e.target as HTMLElement;
+    if (!el.classList?.contains('om-ol-text')) return;
+    const id = el.dataset.id;
+    if (!id) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) this.redo();
+      else this.undo();
+      const focusId =
+        this.selectedId && findNode(this.doc.root, this.selectedId) ? this.selectedId : this.doc.root.id;
+      this.focusOutlineNode(focusId);
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      this.redo();
+      const focusId =
+        this.selectedId && findNode(this.doc.root, this.selectedId) ? this.selectedId : this.doc.root.id;
+      this.focusOutlineNode(focusId);
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'e') {
+      e.preventDefault();
+      this.setSelected(id);
+      this.openEmojiPicker();
+      return;
+    }
+    if (e.key === 'F2') {
+      e.preventDefault();
+      this.focusOutlineNode(id, true);
+      return;
+    }
+    if (e.key === 'F3') {
+      e.preventDefault();
+      this.toggleDoneAction([id]);
+      this.focusOutlineNode(id);
+      return;
+    }
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      this.outlineCommitRow(id);
+      const next = moveSibling(this.doc, id, e.key === 'ArrowUp' ? -1 : 1);
+      if (next !== this.doc) {
+        this.commit(next);
+        this.focusOutlineNode(id);
+      }
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      this.outlineCommitRow(id);
+      const res = addSibling(this.doc, id, '');
+      if (res.nodeId) {
+        this.commit(res.doc);
+        this.mergeUndoId = res.nodeId;
+        this.focusOutlineNode(res.nodeId);
+      }
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      this.outlineCommitRow(id);
+      if (e.shiftKey) {
+        const next = outdentNode(this.doc, id);
+        if (next !== this.doc) {
+          this.commit(next);
+          this.focusOutlineNode(id);
+        }
+      } else {
+        const res = addChild(this.doc, id, '');
+        if (res.nodeId) {
+          this.commit(res.doc);
+          this.mergeUndoId = res.nodeId;
+          this.focusOutlineNode(res.nodeId);
+        }
+      }
+    } else if (mod && (e.key === ']' || e.key === '}')) {
+      e.preventDefault();
+      this.outlineCommitRow(id);
+      const next = indentNode(this.doc, id);
+      if (next !== this.doc) {
+        this.commit(next);
+        this.focusOutlineNode(id);
+      }
+    } else if (mod && (e.key === '[' || e.key === '{')) {
+      e.preventDefault();
+      this.outlineCommitRow(id);
+      const next = outdentNode(this.doc, id);
+      if (next !== this.doc) {
+        this.commit(next);
+        this.focusOutlineNode(id);
+      }
+    } else if (e.key === 'Backspace' && (el.textContent ?? '') === '') {
+      e.preventDefault();
+      if (this.doc.root.id === id) return;
+      const parent = findParent(this.doc.root, id);
+      const res = removeNode(this.doc, id);
+      if (res.removed) {
+        this.commit(res.doc);
+        if (parent) this.focusOutlineNode(parent.children[0]?.id ?? parent.id);
+      }
+    }
+  }
+
+  private outlineCommitRow(id: string): void {
+    const el = this.outlineEl.querySelector(
+      `.om-ol-text[data-id="${id}"]`,
+    ) as HTMLElement | null;
+    if (!el) return;
+    const text = el.textContent ?? '';
+    const next = updateText(this.doc, id, text);
+    if (next !== this.doc) this.commit(next, { render: false });
+  }
+
+  private focusOutlineNode(id: string, selectAll = false): void {
+    window.setTimeout(() => {
+      const el = this.outlineEl.querySelector(
+        `.om-ol-text[data-id="${id}"]`,
+      ) as HTMLElement | null;
+      if (!el) return;
+      el.focus();
+      const range = document.createRange();
+      if (selectAll) {
+        range.selectNodeContents(el);
+      } else {
+        range.selectNodeContents(el);
+        range.collapse(false);
+      }
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      this.setSelected(id);
+    }, 0);
+  }
+
+  // -------------------------------------------------------------------------
+  // 选择 / 编辑
+  // -------------------------------------------------------------------------
+
+  private setSelected(id: string | null): void {
+    this.applySelection(id ? new Set([id]) : new Set(), id);
+  }
+
+  private toggleSelected(id: string): void {
+    const ids = new Set(this.selectedIds);
+    let primary = this.selectedId;
+    if (ids.has(id)) {
+      ids.delete(id);
+      if (primary === id) primary = ids.values().next().value ?? null;
+    } else {
+      ids.add(id);
+      primary = id;
+    }
+    this.applySelection(ids, primary);
+  }
+
+  private applySelection(ids: Set<string>, primary: string | null): void {
+    this.selectedIds = ids;
+    this.selectedId = primary;
+    this.refreshSelectionClasses();
+    this.updateToolbar();
+    if (primary) this.ensureVisible(primary);
+  }
+
+  private refreshSelectionClasses(): void {
+    if (this.mode === 'map') {
+      this.nodesLayerEl.querySelectorAll('.om-node.is-selected').forEach((n) => {
+        n.removeClass('is-selected');
+      });
+      this.selectedIds.forEach((id) => {
+        const el = this.nodesLayerEl.querySelector(
+          `.om-node[data-id="${id}"]`,
+        ) as HTMLElement | null;
+        el?.addClass('is-selected');
+      });
+    } else {
+      this.outlineEl.querySelectorAll('.om-ol-row.is-selected').forEach((n) => {
+        n.removeClass('is-selected');
+      });
+      this.selectedIds.forEach((id) => {
+        const row = this.outlineEl.querySelector(
+          `.om-ol-row[data-id="${id}"]`,
+        ) as HTMLElement | null;
+        row?.addClass('is-selected');
+      });
+    }
+  }
+
+  private pruneHiddenSelection(): void {
+    const vis = new Set(flattenVisible(this.doc).map((f) => f.id));
+    const ids = this.selectionIds().filter((id) => vis.has(id));
+    if (ids.length === 0) {
+      this.applySelection(new Set([this.doc.root.id]), this.doc.root.id);
+      return;
+    }
+    const primary =
+      this.selectedId && vis.has(this.selectedId) ? this.selectedId : ids[0];
+    this.applySelection(new Set(ids), primary);
+  }
+
+  private ensureVisible(id: string): void {
+    if (this.mode !== 'map' || !this.layout) return;
+    const box = this.layout.boxes.get(id);
+    if (!box) return;
+    const area = this.mapAreaEl.getBoundingClientRect();
+    if (area.width === 0) return;
+    const left = this.tx + box.x * this.scale;
+    const top = this.ty + box.y * this.scale;
+    const right = left + box.width * this.scale;
+    const bottom = top + box.height * this.scale;
+    const pad = 48;
+    let dx = 0;
+    let dy = 0;
+    if (left < pad) dx = pad - left;
+    else if (right > area.width - pad) dx = area.width - pad - right;
+    if (top < pad) dy = pad - top;
+    else if (bottom > area.height - pad) dy = area.height - pad - bottom;
+    if (dx !== 0 || dy !== 0) {
+      this.tx += dx;
+      this.ty += dy;
+      this.applyTransform();
+    }
+  }
+
+  private startEdit(id: string, caret?: number): void {
+    if (this.finishEdit) this.finishEdit(true);
+    if (!findNode(this.doc.root, id)) return;
+    this.selectedId = id;
+    this.selectedIds = new Set([id]);
+    this.editingId = id;
+    this.editCaret = caret ?? null;
+    this.renderMap();
+  }
+
+  private mountEditor(id: string): void {
+    const box = this.layout?.boxes.get(id);
+    const node = findNode(this.doc.root, id);
+    if (!box || !node) return;
+    // 防止重复挂载编辑框
+    this.worldEl.querySelectorAll('.om-node-input').forEach((n) => n.remove());
+    const input = document.createElement('input');
+    input.classList.add('om-node-input');
+    input.type = 'text';
+    input.value = node.text;
+    input.style.left = `${box.x}px`;
+    input.style.top = `${box.y}px`;
+    input.style.width = `${Math.max(box.width, 80)}px`;
+    input.style.height = `${box.height}px`;
+
+    let done = false;
+    const cleanup = (): void => {
+      input.removeEventListener('keydown', onKey);
+      input.removeEventListener('blur', onBlur);
+    };
+    const finish = (commitValue: boolean): void => {
+      if (done) return;
+      done = true;
+      if (this.finishEdit === finish) this.finishEdit = null;
+      const value = input.value;
+      const mergeUndo = this.mergeUndoId === id;
+      if (mergeUndo) this.mergeUndoId = null;
+      this.editingId = null;
+      cleanup();
+      input.remove();
+      if (commitValue) {
+        const next = updateText(this.doc, id, value);
+        if (next !== this.doc) this.commit(next, { skipUndoPush: mergeUndo });
+      } else {
+        this.renderMap();
+      }
+      this.mapAreaEl.focus();
+    };
+    const onKey = (ev: KeyboardEvent): void => {
+      if (ev.isComposing || ev.keyCode === 229) return; // 输入法组合中，Enter/Esc 交给输入法
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        finish(true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        finish(false);
+      }
+    };
+    const onBlur = (): void => finish(true);
+    input.addEventListener('keydown', onKey);
+    input.addEventListener('blur', onBlur);
+    this.finishEdit = finish;
+
+    this.worldEl.appendChild(input);
+
+    const len = input.value.length;
+    const pos = this.editCaret === null ? len : Math.max(0, Math.min(this.editCaret, len));
+    this.editCaret = null;
+    const focusInput = (): void => {
+      if (done || !input.isConnected) return;
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(pos, pos);
+      if (document.activeElement !== input) {
+        // 兜底：若焦点仍被别处抢走，下一帧与宏任务各再试一次
+        window.requestAnimationFrame(() => {
+          if (!done && input.isConnected && document.activeElement !== input) {
+            input.focus({ preventScroll: true });
+            input.setSelectionRange(pos, pos);
+          }
+        });
+      }
+    };
+    // 立即聚焦一次，再在双击事件余波结束后补一次
+    focusInput();
+    window.setTimeout(focusInput, 0);
+  }
+
+  private caretOffsetAt(el: HTMLElement | null, x: number, y: number): number | null {
+    if (!el) return null;
+    const d = el.ownerDocument;
+    const anyDoc = d as unknown as {
+      caretRangeFromPoint?: (cx: number, cy: number) => Range | null;
+      caretPositionFromPoint?: (cx: number, cy: number) => { offsetNode: Node; offset: number } | null;
+    };
+    let range: Range | null = null;
+    if (typeof anyDoc.caretRangeFromPoint === 'function') {
+      range = anyDoc.caretRangeFromPoint(x, y);
+    } else if (typeof anyDoc.caretPositionFromPoint === 'function') {
+      const pos = anyDoc.caretPositionFromPoint(x, y);
+      if (pos) {
+        range = d.createRange();
+        range.setStart(pos.offsetNode, pos.offset);
+        range.collapse(true);
+      }
+    }
+    if (!range || !el.contains(range.startContainer)) return null;
+    const pre = d.createRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(range.startContainer, range.startOffset);
+    return pre.toString().length;
+  }
+
+  // -------------------------------------------------------------------------
+  // 交互：指针
+  // -------------------------------------------------------------------------
+
+  private onPointerDown(e: PointerEvent): void {
+    const target = e.target as HTMLElement;
+    // 点在编辑框内：交给输入框处理
+    if (target.closest('.om-node-input')) return;
+    // 编辑中点了别处：先提交当前编辑，再继续选择/平移
+    if (this.editingId && this.finishEdit) this.finishEdit(true);
+    // 右键不进入拖拽/选中流程，交给 contextmenu 处理（否则 pointer capture 会让菜单拿不到节点）
+    if (e.button === 2) {
+      this.lastDownId = null;
+      this.lastDownTime = 0;
+      return;
+    }
+    if (target.closest('.om-collapse')) return;
+
+    const nodeEl = target.closest('.om-node') as HTMLElement | null;
+    const nodeId = nodeEl?.dataset.id ?? null;
+    const multiMod = e.shiftKey || e.metaKey || e.ctrlKey;
+
+    if (nodeId && !multiMod && e.button === 0) {
+      const now = performance.now();
+      const isDouble =
+        this.lastDownId === nodeId &&
+        now - this.lastDownTime < 500 &&
+        Math.hypot(e.clientX - this.lastDownX, e.clientY - this.lastDownY) < 8;
+      this.lastDownId = nodeId;
+      this.lastDownTime = now;
+      this.lastDownX = e.clientX;
+      this.lastDownY = e.clientY;
+      if (isDouble) {
+        const textEl = nodeEl?.querySelector('.om-node-text') as HTMLElement | null;
+        const caret = this.caretOffsetAt(textEl, e.clientX, e.clientY);
+        this.lastDownId = null;
+        this.lastDownTime = 0;
+        e.preventDefault();
+        this.startEdit(nodeId, caret ?? undefined);
+        return;
+      }
+    } else {
+      this.lastDownId = null;
+      this.lastDownTime = 0;
+    }
+
+    this.mapAreaEl.focus();
+
+    if (nodeId) {
+      if (multiMod) {
+        // Shift/Cmd/Ctrl 点选：加入或移除多选，不触发拖动
+        this.toggleSelected(nodeId);
+        return;
+      }
+      this.setSelected(nodeId);
+      this.interaction = {
+        kind: 'node',
+        id: nodeId,
+        startX: e.clientX,
+        startY: e.clientY,
+        moved: false,
+      };
+      return;
+    }
+
+    // 空白区域：中键拖动 = 平移；左键拖动 = 框选
+    if (e.button === 1) {
+      this.mapAreaEl.setPointerCapture(e.pointerId);
+      this.interaction = {
+        kind: 'pan',
+        startX: e.clientX,
+        startY: e.clientY,
+        startTx: this.tx,
+        startTy: this.ty,
+      };
+      return;
+    }
+    if (e.button !== 0) return;
+    const base = multiMod ? new Set(this.selectedIds) : new Set<string>();
+    if (!multiMod) this.applySelection(new Set(), null);
+    this.mapAreaEl.setPointerCapture(e.pointerId);
+    this.startMarquee(e.clientX, e.clientY, base);
+  }
+
+  private startMarquee(x: number, y: number, base: Set<string>): void {
+    this.interaction = { kind: 'marquee', startX: x, startY: y, base };
+    this.removeMarquee();
+    const el = this.mapAreaEl.createDiv({ cls: 'om-marquee' });
+    el.style.display = 'none';
+    this.marqueeEl = el;
+  }
+
+  private removeMarquee(): void {
+    this.marqueeEl?.remove();
+    this.marqueeEl = null;
+  }
+
+  private updateMarquee(clientX: number, clientY: number): void {
+    const it = this.interaction;
+    if (!it || it.kind !== 'marquee') return;
+    const area = this.mapAreaEl.getBoundingClientRect();
+    const left = Math.min(it.startX, clientX) - area.left;
+    const top = Math.min(it.startY, clientY) - area.top;
+    const width = Math.abs(clientX - it.startX);
+    const height = Math.abs(clientY - it.startY);
+    const el = this.marqueeEl;
+    if (el) {
+      el.style.display = '';
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+      el.style.width = `${width}px`;
+      el.style.height = `${height}px`;
+    }
+    const rect = {
+      left: Math.min(it.startX, clientX),
+      top: Math.min(it.startY, clientY),
+      right: Math.max(it.startX, clientX),
+      bottom: Math.max(it.startY, clientY),
+    };
+    const want = new Set(it.base);
+    this.nodesLayerEl.querySelectorAll('.om-node').forEach((n) => {
+      const id = (n as HTMLElement).dataset.id;
+      if (!id) return;
+      const r = n.getBoundingClientRect();
+      const hit = !(
+        r.right < rect.left ||
+        r.left > rect.right ||
+        r.bottom < rect.top ||
+        r.top > rect.bottom
+      );
+      if (hit) want.add(id);
+      if (want.has(id)) n.addClass('is-selected');
+      else n.removeClass('is-selected');
+    });
+    this.selectedIds = want;
+    if (want.size === 0) {
+      this.selectedId = null;
+    } else if (!this.selectedId || !want.has(this.selectedId)) {
+      this.selectedId = want.values().next().value ?? null;
+    }
+  }
+
+  private onPointerMove(e: PointerEvent): void {
+    const it = this.interaction;
+    if (!it) return;
+    if (it.kind === 'pan') {
+      this.tx = it.startTx + (e.clientX - it.startX);
+      this.ty = it.startTy + (e.clientY - it.startY);
+      this.applyTransform();
+    } else if (it.kind === 'marquee') {
+      this.updateMarquee(e.clientX, e.clientY);
+    } else {
+      const dx = e.clientX - it.startX;
+      const dy = e.clientY - it.startY;
+      if (!it.moved && Math.hypot(dx, dy) > 4) {
+        it.moved = true;
+        // 只有在真正拖动后才捕获指针，普通点击/双击目标保持为节点本身
+        try {
+          this.mapAreaEl.setPointerCapture(e.pointerId);
+        } catch {
+          /* 指针可能已失效 */
+        }
+        const el = this.nodesLayerEl.querySelector(
+          `.om-node[data-id="${it.id}"]`,
+        ) as HTMLElement | null;
+        el?.addClass('is-dragging');
+      }
+      if (it.moved) this.updateDropTarget(e.clientX, e.clientY);
+    }
+  }
+
+  private updateDropTarget(clientX: number, clientY: number): void {
+    const hit = document.elementFromPoint(clientX, clientY);
+    const el = hit ? (hit.closest('.om-node') as HTMLElement | null) : null;
+    const id = el?.dataset.id ?? null;
+    let mode: 'child' | 'sibling' | null = null;
+    if (id && el) {
+      const rect = el.getBoundingClientRect();
+      mode = clientX > rect.left + rect.width * 0.55 ? 'child' : 'sibling';
+    }
+    if (id === this.dropTargetId && mode === this.dropTargetMode) return;
+    this.clearDropTarget();
+    if (id && el && mode) {
+      this.dropTargetId = id;
+      this.dropTargetMode = mode;
+      el.addClass('is-drop-target');
+      el.addClass(mode === 'child' ? 'is-drop-child' : 'is-drop-sibling');
+    }
+  }
+
+  private clearDropTarget(): void {
+    if (!this.dropTargetId) return;
+    const el = this.nodesLayerEl.querySelector(
+      `.om-node[data-id="${this.dropTargetId}"]`,
+    ) as HTMLElement | null;
+    el?.removeClass('is-drop-target');
+    el?.removeClass('is-drop-child');
+    el?.removeClass('is-drop-sibling');
+    this.dropTargetId = null;
+    this.dropTargetMode = null;
+  }
+
+  private onPointerUp(e: PointerEvent): void {
+    const it = this.interaction;
+    this.interaction = null;
+    try {
+      this.mapAreaEl.releasePointerCapture(e.pointerId);
+    } catch {
+      /* 指针可能已释放 */
+    }
+    this.clearDropTarget();
+    if (!it) return;
+    if (it.kind === 'marquee') {
+      this.removeMarquee();
+      this.applySelection(this.selectedIds, this.selectedId);
+      return;
+    }
+    if (it.kind === 'node') {
+      const el = this.nodesLayerEl.querySelector(
+        `.om-node[data-id="${it.id}"]`,
+      ) as HTMLElement | null;
+      el?.removeClass('is-dragging');
+      if (it.moved) this.performDrop(it.id, e.clientX, e.clientY);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 右键菜单
+  // -------------------------------------------------------------------------
+
+  private onContextMenu(e: MouseEvent): void {
+    const t = e.target as HTMLElement;
+    let nodeEl = t.closest('.om-node') as HTMLElement | null;
+    if (!nodeEl?.dataset.id) {
+      // 兜底：某些情况下事件 target 被重定向到画布，按坐标找回节点
+      const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      nodeEl = hit?.closest('.om-node') ?? null;
+    }
+    if (!nodeEl?.dataset.id) return; // 空白处不接管，保留 Obsidian 默认菜单
+    e.preventDefault();
+    e.stopPropagation();
+    this.showNodeMenu(e, nodeEl.dataset.id);
+  }
+
+  private onOutlineContextMenu(e: MouseEvent): void {
+    const t = e.target as HTMLElement;
+    const row = t.closest('.om-ol-row') as HTMLElement | null;
+    if (!row?.dataset.id) return; // 行外空白保留 Obsidian 默认菜单
+    e.preventDefault();
+    e.stopPropagation();
+    this.showNodeMenu(e, row.dataset.id);
+  }
+
+  private showNodeMenu(e: MouseEvent, id: string): void {
+    const node = findNode(this.doc.root, id);
+    if (!node) return;
+
+    // 右键未选中的节点时，先把它设为选中，菜单动作才不会作用到别处
+    if (!this.selectedIds.has(id)) this.setSelected(id);
+
+    const ids = this.selectionIds();
+    const multi = ids.length > 1;
+    const isRoot = id === this.doc.root.id;
+    const allDone = ids.every((n) => findNode(this.doc.root, n)?.done === true);
+
+    const menu = new Menu();
+
+    if (!multi) {
+      menu.addItem((item) =>
+        item
+          .setTitle('重命名')
+          .setIcon('pencil')
+          .onClick(() => {
+            if (this.mode === 'outline') this.focusOutlineNode(id, true);
+            else this.startEdit(id);
+          }),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle('添加子节点')
+          .setIcon('plus')
+          .onClick(() => {
+            this.setSelected(id);
+            this.addChildAction();
+          }),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle('插入 Emoji…')
+          .setIcon('smile')
+          .onClick(() => {
+            this.setSelected(id);
+            this.openEmojiPicker();
+          }),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle('添加同级节点')
+          .setIcon('list-plus')
+          .setDisabled(isRoot)
+          .onClick(() => {
+            this.setSelected(id);
+            this.addSiblingAction();
+          }),
+      );
+      menu.addSeparator();
+    }
+
+    menu.addItem((item) =>
+      item
+        .setTitle(allDone ? '取消划线' : '划线')
+        .setIcon('strikethrough')
+        .onClick(() => this.toggleDoneAction(ids)),
+    );
+
+    if (!multi) {
+      menu.addItem((item) =>
+        item
+          .setTitle(node.collapsed ? '展开' : '收起')
+          .setIcon(node.collapsed ? 'chevrons-down-up' : 'chevrons-up-down')
+          .setDisabled(node.children.length === 0)
+          .onClick(() => this.collapseAction(id)),
+      );
+      menu.addSeparator();
+      const parent = findParent(this.doc.root, id);
+      const grand = parent ? findParent(this.doc.root, parent.id) : null;
+      menu.addItem((item) =>
+        item
+          .setTitle('升级一级')
+          .setIcon('outdent')
+          .setDisabled(!grand)
+          .onClick(() => this.outdentAction()),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle('降级为子节点')
+          .setIcon('indent')
+          .onClick(() => this.indentAction()),
+      );
+      menu.addSeparator();
+    }
+
+    const deletable = ids.filter((n) => n !== this.doc.root.id);
+    menu.addItem((item) =>
+      item
+        .setTitle(multi ? `删除 ${deletable.length} 个节点` : '删除节点')
+        .setIcon('trash')
+        .setDisabled(deletable.length === 0)
+        .onClick(() => this.deleteAction()),
+    );
+
+    menu.showAtMouseEvent(e);
+  }
+
+  private toggleDoneAction(ids: string[]): void {
+    if (ids.length === 0) return;
+    // 若全都已划掉，则整体取消；否则整体划掉
+    const allDone = ids.every((id) => findNode(this.doc.root, id)?.done === true);
+    const next = setDone(this.doc, ids, !allDone);
+    if (next === this.doc) return;
+    this.commit(next);
+  }
+
+  private performDrop(dragId: string, clientX: number, clientY: number): void {
+    const hit = document.elementFromPoint(clientX, clientY);
+    const targetEl = hit ? (hit.closest('.om-node') as HTMLElement | null) : null;
+    if (!targetEl?.dataset.id) {
+      this.renderMap();
+      return;
+    }
+    const targetId = targetEl.dataset.id;
+    if (targetId === dragId) {
+      this.renderMap();
+      return;
+    }
+    const rect = targetEl.getBoundingClientRect();
+    const asChild = clientX > rect.left + rect.width * 0.55;
+    if (asChild) {
+      const next = moveNode(this.doc, dragId, targetId, Number.MAX_SAFE_INTEGER);
+      if (next !== this.doc) {
+        this.commit(next);
+        this.setSelected(dragId);
+      } else {
+        this.renderMap();
+      }
+    } else {
+      const next = moveAfterSibling(this.doc, dragId, targetId);
+      if (next !== this.doc) {
+        this.commit(next);
+        this.setSelected(dragId);
+      } else {
+        this.renderMap();
+      }
+    }
+  }
+
+  /** 归一化 wheel 位移：触控板是像素模式，鼠标滚轮可能是「行」模式 */
+  private static wheelPixels(e: WheelEvent): number {
+    // deltaMode: 0=像素 1=行 2=页
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    return e.deltaY * unit;
+  }
+
+  private onWheel(e: WheelEvent): void {
+    if (!this.layout) return;
+    e.preventDefault();
+    const zoomMod = e.ctrlKey || e.metaKey;
+    if (!zoomMod) {
+      // 默认：滚轮平移（触控板双指滑动），不做阻尼，保持 1:1 跟手
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      this.tx -= e.deltaX * unit;
+      this.ty -= e.deltaY * unit;
+      this.applyTransform();
+      return;
+    }
+
+    // 缩放：围绕指针锚定。指数映射让触控板的小 delta 也能细腻缩放。
+    const area = this.mapAreaEl.getBoundingClientRect();
+    const px = e.clientX - area.left;
+    const py = e.clientY - area.top;
+    const delta = MindFileView.wheelPixels(e);
+    // 捏合时触控板 delta 通常很小（1~10），用较大的灵敏度系数保持跟手
+    const factor = Math.exp(-delta * 0.006);
+    const newScale = Math.max(
+      MindFileView.MIN_ZOOM,
+      Math.min(MindFileView.MAX_ZOOM, this.scale * factor),
+    );
+    if (newScale === this.scale) return;
+    const wx = (px - this.tx) / this.scale;
+    const wy = (py - this.ty) / this.scale;
+    this.scale = newScale;
+    this.tx = px - wx * newScale;
+    this.ty = py - wy * newScale;
+    this.zoomTouched = true;
+    this.applyTransform();
+    this.schedulePersistZoom();
+  }
+
+  // -------------------------------------------------------------------------
+  // 交互：键盘（导图）
+  // -------------------------------------------------------------------------
+
+  private onViewKeydown(e: KeyboardEvent): void {
+    if (!this.mapAreaEl) return;
+    if (this.mode !== 'map') return;
+    if (this.editingId) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    const t = e.target as HTMLElement | null;
+    if (t && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+    this.onMapKeydown(e);
+  }
+
+  private onMapKeydown(e: KeyboardEvent): void {
+    if (this.editingId) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) this.redo();
+      else this.undo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      this.redo();
+      return;
+    }
+    if (mod && (e.key === '=' || e.key === '+')) {
+      e.preventDefault();
+      this.zoomBy(1.2);
+      return;
+    }
+    if (mod && e.key === '-') {
+      e.preventDefault();
+      this.zoomBy(1 / 1.2);
+      return;
+    }
+    if (mod && e.key === '0') {
+      e.preventDefault();
+      this.fitView();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'e') {
+      e.preventDefault();
+      this.openEmojiPicker();
+      return;
+    }
+
+    if (!this.selectedId) this.setSelected(this.doc.root.id);
+    const id = this.selectedId;
+    if (!id) return;
+
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      this.moveSiblingAction(e.key === 'ArrowUp' ? -1 : 1);
+      return;
+    }
+
+    if (mod && (e.key === ']' || e.key === '}')) {
+      e.preventDefault();
+      this.indentAction();
+      return;
+    }
+    if (mod && (e.key === '[' || e.key === '{')) {
+      e.preventDefault();
+      this.outdentAction();
+      return;
+    }
+
+    switch (e.key) {
+      case 'Tab': {
+        e.preventDefault();
+        // 幕布语义：Tab 在选中节点下加子节点；Shift+Tab 把它提升一级
+        if (e.shiftKey) this.outdentAction();
+        else this.addChildAction();
+        break;
+      }
+      case 'Enter': {
+        e.preventDefault();
+        this.addSiblingAction();
+        break;
+      }
+      case 'ArrowUp': {
+        e.preventDefault();
+        this.navRelative(-1);
+        break;
+      }
+      case 'ArrowDown': {
+        e.preventDefault();
+        this.navRelative(1);
+        break;
+      }
+      case 'ArrowLeft': {
+        e.preventDefault();
+        const p = findParent(this.doc.root, id);
+        if (p) this.setSelected(p.id);
+        break;
+      }
+      case 'ArrowRight': {
+        e.preventDefault();
+        const n = findNode(this.doc.root, id);
+        if (n && n.children.length > 0 && !n.collapsed) {
+          this.setSelected(n.children[0].id);
+        } else if (n && n.collapsed && n.children.length > 0) {
+          this.collapseAction(n.id);
+        }
+        break;
+      }
+      case 'F2': {
+        e.preventDefault();
+        this.startEdit(id);
+        break;
+      }
+      case 'F3': {
+        // 划掉 / 取消划掉（与右键「删除线」同一动作）
+        e.preventDefault();
+        this.toggleDoneAction(this.selectionIds());
+        break;
+      }
+      case ' ': {
+        e.preventDefault();
+        if (this.selectedIds.size > 1) this.collapseSelectedAction();
+        else this.collapseAction(id);
+        break;
+      }
+      case 'Delete':
+      case 'Backspace': {
+        e.preventDefault();
+        this.deleteAction();
+        break;
+      }
+      case 'Escape': {
+        this.setSelected(null);
+        break;
+      }
+      default: {
+        // 直接打字即编辑：可打印字符
+        if (e.key.length === 1 && !mod && !e.altKey) {
+          e.preventDefault();
+          this.startEdit(id);
+          const input = this.worldEl.querySelector('.om-node-input') as HTMLInputElement | null;
+          if (input) {
+            input.value = e.key;
+            input.setSelectionRange(1, 1);
+          }
+        }
+      }
+    }
+  }
+
+  private navRelative(delta: number): void {
+    const flat = flattenVisible(this.doc);
+    const idx = flat.findIndex((f) => f.id === this.selectedId);
+    if (idx < 0) return;
+    const next = flat[idx + delta];
+    if (next) this.setSelected(next.id);
+  }
+
+  /** 在选中节点文字开头插入 emoji（Cmd/Ctrl+E / 工具栏 / 右键），作为节点前导图标 */
+  private openEmojiPicker(): void {
+    const ids = this.selectionIds();
+    const target = ids.length === 1 ? ids[0] : this.selectedId;
+    if (!target) return;
+    const node = findNode(this.doc.root, target);
+    if (!node) return;
+    new EmojiPickerModal(this.app, (emoji) => {
+      const base = node.text;
+      const sep = base.length > 0 && !/^\s/.test(base) ? ' ' : '';
+      const next = updateText(this.doc, target, `${emoji}${sep}${base}`);
+      if (next !== this.doc) this.commit(next);
+      if (this.mode === 'map') this.mapAreaEl.focus();
+      else this.focusOutlineNode(target);
+    }).open();
+  }
+
+  // -------------------------------------------------------------------------
+  // 结构操作（供按钮与键盘复用）
+  // -------------------------------------------------------------------------
+
+  private addChildAction(): void {
+    const id = this.selectedId;
+    if (!id) return;
+    const res = addChild(this.doc, id, '');
+    if (!res.nodeId) return;
+    this.commit(res.doc);
+    this.setSelected(res.nodeId);
+    this.mergeUndoId = res.nodeId;
+    if (this.mode === 'outline') this.focusOutlineNode(res.nodeId);
+    else this.startEdit(res.nodeId);
+  }
+
+  private addSiblingAction(): void {
+    const id = this.selectedId;
+    if (!id) return;
+    const res = addSibling(this.doc, id, '');
+    if (!res.nodeId) return;
+    this.commit(res.doc);
+    this.setSelected(res.nodeId);
+    this.mergeUndoId = res.nodeId;
+    if (this.mode === 'outline') this.focusOutlineNode(res.nodeId);
+    else this.startEdit(res.nodeId);
+  }
+
+  private deleteAction(): void {
+    const ids = this.selectionIds();
+    if (ids.length === 0) return;
+    if (ids.length === 1) {
+      const id = ids[0];
+      if (id === this.doc.root.id) return;
+      const parent = findParent(this.doc.root, id);
+      const res = removeNode(this.doc, id);
+      if (!res.removed) return;
+      this.commit(res.doc);
+      this.setSelected(parent ? parent.id : this.doc.root.id);
+      return;
+    }
+    const res = removeNodes(this.doc, ids);
+    if (!res.removed) return;
+    this.commit(res.doc);
+    this.setSelected(null);
+  }
+
+  private indentAction(): void {
+    const ids = this.selectionIds();
+    if (ids.length === 0) return;
+    let next = this.doc;
+    // 逆序处理，避免前面的节点移动影响后面的同级判断
+    for (const id of [...ids].reverse()) {
+      if (id === next.root.id) continue;
+      const moved = indentNode(next, id);
+      if (moved !== next) next = moved;
+    }
+    if (next !== this.doc) {
+      this.commit(next);
+      this.applySelection(this.selectedIds, this.selectedId);
+    }
+  }
+
+  private outdentAction(): void {
+    const ids = this.selectionIds();
+    if (ids.length === 0) return;
+    let next = this.doc;
+    for (const id of ids) {
+      if (id === next.root.id) continue;
+      const moved = outdentNode(next, id);
+      if (moved !== next) next = moved;
+    }
+    if (next !== this.doc) {
+      this.commit(next);
+      this.applySelection(this.selectedIds, this.selectedId);
+    }
+  }
+
+  private collapseAction(id: string): void {
+    const next = toggleCollapse(this.doc, id);
+    if (next === this.doc) return;
+    this.commit(next);
+    this.pruneHiddenSelection();
+  }
+
+  private collapseSelectedAction(): void {
+    const ids = this.selectionIds().filter((id) => {
+      const n = findNode(this.doc.root, id);
+      return !!n && n.children.length > 0;
+    });
+    if (ids.length === 0) {
+      if (this.selectedId) this.collapseAction(this.selectedId);
+      return;
+    }
+    const anyExpanded = ids.some((id) => {
+      const n = findNode(this.doc.root, id);
+      return !!n && !n.collapsed;
+    });
+    let next = this.doc;
+    for (const id of ids) next = setCollapsed(next, id, anyExpanded);
+    if (next === this.doc) return;
+    this.commit(next);
+    this.pruneHiddenSelection();
+  }
+
+  private moveSiblingAction(delta: -1 | 1): void {
+    const id = this.selectedId;
+    if (!id) return;
+    const next = moveSibling(this.doc, id, delta);
+    if (next !== this.doc) {
+      this.commit(next);
+      this.setSelected(id);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 提交 / 保存 / 撤销
+  // -------------------------------------------------------------------------
+
+  private commit(
+    next: MindDoc,
+    opts: { coalesce?: string; render?: boolean; skipUndoPush?: boolean } = {},
+  ): void {
+    if (next === this.doc) return;
+    const prevRootText = this.doc.root.text;
+    // 同一编辑会话内（token 相同）的连续文本修改合并为一步撤销；
+    // token 由结构操作、失焦、撤销/重做重置。
+    const coalesce = !!opts.coalesce && opts.coalesce === this.lastCommitToken;
+    if (!coalesce && !opts.skipUndoPush) {
+      this.undoStack.push(this.doc);
+      if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+    }
+    this.lastCommitToken = opts.coalesce ?? '';
+    this.redoStack = [];
+    this.doc = next;
+    this.dirty = true;
+    this.scheduleSave();
+    if (opts.render !== false) this.renderCurrent();
+    if (next.root.text !== prevRootText) this.scheduleRootRename();
+  }
+
+  private clearRenameTimer(): void {
+    if (this.renameTimer !== null) {
+      window.clearTimeout(this.renameTimer);
+      this.renameTimer = null;
+    }
+  }
+
+  /** 根节点文字连续输入时防抖，停止编辑后再改名，避免逐字重命名文件 */
+  private scheduleRootRename(): void {
+    this.clearRenameTimer();
+    this.renameTimer = window.setTimeout(() => {
+      this.renameTimer = null;
+      this.queueRootRename();
+    }, 400);
+  }
+
+  private queueRootRename(): void {
+    this.renameChain = this.renameChain
+      .then(() => this.performRootRename())
+      .catch((e) => {
+        new Notice(`重命名文件失败：${e instanceof Error ? e.message : String(e)}`);
+      });
+  }
+
+  /** 卸载/关闭前把待执行的根节点改名落定，避免刚改完根节点就关标签页导致名字没同步 */
+  private async settlePendingRename(): Promise<void> {
+    if (this.renameTimer !== null) {
+      this.clearRenameTimer();
+      this.queueRootRename();
+    }
+    await this.renameChain;
+  }
+
+  private async performRootRename(): Promise<void> {
+    if (!this.loadedOnce || !this.file) return;
+    const seq = this.loadSeq;
+    await this.flushSave();
+    if (seq !== this.loadSeq || !this.file) return;
+    await this.renameFileToRootText(seq);
+  }
+
+  /**
+   * 根节点文字修改后，把当前 .mind 文件重命名为「根节点文字.mind」
+   * （保留所在文件夹；同名冲突自动加序号；空/非法文件名不改）。
+   */
+  private async renameFileToRootText(seq: number): Promise<void> {
+    if (seq !== this.loadSeq) return;
+    const file = this.file;
+    if (!file || !this.loadedOnce) return;
+    const clean = [...sanitizeFileName(this.doc.root.text)].slice(0, 80).join('').trim();
+    if (!clean) return;
+    const folder = file.parent?.path && file.parent.path !== '/' ? file.parent.path : '';
+    let candidate = joinVaultPath(folder, clean);
+    if (candidate.toLowerCase() === file.path.toLowerCase()) return;
+    let n = 1;
+    while (true) {
+      const existing = this.app.vault.getAbstractFileByPath(candidate);
+      if (!existing || existing.path.toLowerCase() === file.path.toLowerCase()) break;
+      candidate = joinVaultPath(folder, `${clean} ${n}`);
+      n += 1;
+    }
+    try {
+      const oldPath = file.path;
+      await this.app.fileManager.renameFile(file, candidate);
+      if (seq !== this.loadSeq) return;
+      const moved = this.app.vault.getAbstractFileByPath(candidate);
+      if (moved instanceof TFile) this.file = moved;
+      this.moveSavedZoom(oldPath, candidate);
+    } catch (e) {
+      new Notice(`重命名文件失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer) window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = null;
+      void this.flushSave();
+    }, SAVE_DELAY);
+  }
+
+  /** 写盘串行化；出错时保留 lastSavedText 旧值，下次还能重试同一份内容 */
+  private flushSave(): Promise<void> {
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.saveChain = this.saveChain.then(() => this.writeDirtyOnce());
+    return this.saveChain;
+  }
+
+  private async writeDirtyOnce(): Promise<void> {
+    if (!this.dirty || !this.file || !this.loadedOnce) return;
+    const file = this.file;
+    const text = serializeMind(this.doc);
+    if (text === this.lastSavedText) {
+      this.dirty = false;
+      return;
+    }
+    this.dirty = false;
+    this.writing = true;
+    try {
+      await this.app.vault.modify(file, text);
+      this.lastSavedText = text;
+    } catch (e) {
+      this.dirty = true;
+      new Notice(`保存失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      this.writing = false;
+    }
+  }
+
+  private undo(): void {
+    if (this.undoStack.length === 0) return;
+    const prevRootText = this.doc.root.text;
+    this.redoStack.push(this.doc);
+    this.doc = this.undoStack.pop() as MindDoc;
+    this.editingId = null;
+    this.lastCommitToken = '';
+    this.dirty = true;
+    this.scheduleSave();
+    this.ensureSelectionValid();
+    this.renderCurrent();
+    if (this.doc.root.text !== prevRootText) this.scheduleRootRename();
+  }
+
+  private redo(): void {
+    if (this.redoStack.length === 0) return;
+    const prevRootText = this.doc.root.text;
+    this.undoStack.push(this.doc);
+    this.doc = this.redoStack.pop() as MindDoc;
+    this.editingId = null;
+    this.lastCommitToken = '';
+    this.dirty = true;
+    this.scheduleSave();
+    this.ensureSelectionValid();
+    this.renderCurrent();
+    if (this.doc.root.text !== prevRootText) this.scheduleRootRename();
+  }
+
+  private ensureSelectionValid(): void {
+    const valid = new Set(
+      [...this.selectedIds].filter((id) => findNode(this.doc.root, id)),
+    );
+    if (valid.size === 0) {
+      this.selectedId = this.doc.root.id;
+      this.selectedIds = new Set([this.doc.root.id]);
+      return;
+    }
+    this.selectedIds = valid;
+    if (!this.selectedId || !valid.has(this.selectedId)) {
+      this.selectedId = valid.values().next().value ?? null;
+    }
+  }
+
+  handleExternalModify(): void {
+    if (this.writing || !this.file) return;
+    if (!this.loadedOnce) {
+      if (this.loadError) void this.reloadFromDisk();
+      return;
+    }
+    if (this.dirty || this.saveTimer) {
+      void this.flushSave();
+      return;
+    }
+    void this.reloadFromDisk();
+  }
+
+  private async reloadFromDisk(): Promise<void> {
+    if (!this.file) return;
+    let text: string;
+    try {
+      text = await this.app.vault.read(this.file);
+    } catch {
+      return;
+    }
+    if (text === this.lastSavedText) return;
+    try {
+      const parsed = parseMind(text);
+      this.lastSavedText = text;
+      this.doc = parsed.doc;
+      this.loadError = null;
+      this.loadedOnce = true;
+      this.dirty = false;
+      this.lastCommitToken = '';
+      this.undoStack = [];
+      this.redoStack = [];
+      this.sizes.clear();
+      this.ensureSelectionValid();
+      this.renderCurrent();
+    } catch (e) {
+      new Notice(`外部修改无法解析：${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 导出
+  // -------------------------------------------------------------------------
+
+  private readExportTheme(): Parameters<typeof buildExportSvg>[2] {
+    const cs = getComputedStyle(this.contentEl);
+    const v = (name: string, fallback: string): string =>
+      cs.getPropertyValue(name).trim() || fallback;
+    return {
+      background: v('--om-export-bg', '#ffffff'),
+      edge: v('--om-export-edge', '#9aa0a6'),
+      nodeFill: v('--om-export-node-bg', '#f1f2f4'),
+      nodeStroke: v('--om-export-node-border', '#dcdfe3'),
+      text: v('--om-export-text', '#222222'),
+      rootFill: v('--om-export-root-bg', '#6c5ce7'),
+      rootText: v('--om-export-root-text', '#ffffff'),
+    };
+  }
+
+  async exportImage(kind: 'png' | 'svg'): Promise<void> {
+    if (this.loadError || !this.loadedOnce) {
+      new Notice('没有可导出的导图');
+      return;
+    }
+    const base = (this.file?.basename ?? 'mindmap').replace(/\.mind$/i, '');
+    const theme = this.readExportTheme();
+    const pad = 24;
+    // 导出永远按展开态布局，不把折叠隐藏的子树丢掉
+    const { layout, doc } = this.buildExpandedExportLayout();
+    const svg = buildExportSvg(layout, doc, theme, pad);
+    const width = Math.ceil(layout.width + pad * 2);
+    const height = Math.ceil(layout.height + pad * 2);
+    try {
+      if (kind === 'svg') {
+        downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), `${base}.svg`);
+        new Notice('已导出 SVG');
+      } else {
+        const blob = await rasterizeSvgToPng(svg, width, height, theme.background, 2);
+        downloadBlob(blob, `${base}.png`);
+        new Notice('已导出 PNG');
+      }
+    } catch (e) {
+      new Notice(`导出失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /** 导出用布局：克隆并清掉所有折叠标记，补测被折叠隐藏的节点尺寸 */
+  private buildExpandedExportLayout(): { layout: LayoutResult; doc: MindDoc } {
+    const expanded = cloneDoc(this.doc);
+    const all: MindNode[] = [];
+    const walk = (node: MindNode): void => {
+      delete node.collapsed;
+      all.push(node);
+      for (const c of node.children) walk(c);
+    };
+    walk(expanded.root);
+
+    const sizes = new Map<string, NodeSize>();
+    const fallbackSize = (n: MindNode): NodeSize => ({
+      width: Math.max(60, n.text.length * 14 + 28),
+      height: 32,
+    });
+    // 全部重新测量（大纲模式下文字可能改过而导图 DOM 未重绘，缓存宽度会过期）
+    const layer = document.createElement('div');
+    layer.style.cssText =
+      'position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;';
+    this.bodyEl.appendChild(layer);
+    try {
+      for (const n of all) {
+        const el = createNodeEl({
+          id: n.id,
+          text: n.text,
+          isRoot: n.id === expanded.root.id,
+          hasChildren: n.children.length > 0,
+          collapsed: false,
+          done: n.done === true,
+        });
+        layer.appendChild(el);
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const fb = fallbackSize(n);
+        sizes.set(n.id, { width: w > 0 ? w : fb.width, height: h > 0 ? h : fb.height });
+        layer.removeChild(el);
+      }
+    } finally {
+      layer.remove();
+    }
+
+    const layout = layoutRightward(expanded, (n) => {
+      return sizes.get(n.id) ?? fallbackSize(n);
+    });
+    return { layout, doc: expanded };
+  }
+
+  // 供 main.ts 命令调用
+  focusMap(): void {
+    this.mapAreaEl?.focus();
+  }
+
+  publicToggleMode(): void {
+    this.toggleMode();
+  }
+
+  publicExport(kind: 'png' | 'svg'): void {
+    void this.exportImage(kind);
+  }
+
+  publicFit(): void {
+    this.fitView();
+  }
+
+  /** 供外部格式导出读取当前内存中的文档（含未落盘的编辑） */
+  publicDoc(): MindDoc {
+    return this.doc;
+  }
+}

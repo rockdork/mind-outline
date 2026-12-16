@@ -1,0 +1,279 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createDoc,
+  parseMind,
+  serializeMind,
+  MindParseError,
+  findNode,
+  findParent,
+  addChild,
+  addSibling,
+  removeNode,
+  removeNodes,
+  moveNode,
+  indentNode,
+  outdentNode,
+  moveSibling,
+  moveAfterSibling,
+  updateText,
+  toggleDone,
+  setDone,
+  toggleCollapse,
+  flattenVisible,
+  flattenAll,
+  subtreeIds,
+  layoutRightward,
+} from '../src/model.ts';
+import type { MindDoc, MindNode } from '../src/model.ts';
+
+function seed(): { doc: MindDoc; a: string; b: string; a1: string; a2: string } {
+  let doc = createDoc('根');
+  const a = addChild(doc, doc.root.id, 'A');
+  doc = a.doc;
+  const b = addChild(doc, doc.root.id, 'B');
+  doc = b.doc;
+  const a1 = addChild(doc, a.nodeId, 'A1');
+  doc = a1.doc;
+  const a2 = addChild(doc, a.nodeId, 'A2');
+  doc = a2.doc;
+  return { doc, a: a.nodeId, b: b.nodeId, a1: a1.nodeId, a2: a2.nodeId };
+}
+
+test('createDoc/parse/serialize 往返一致', () => {
+  const doc = createDoc('中心');
+  const text = serializeMind(doc);
+  const parsed = parseMind(text);
+  assert.equal(parsed.blank, false);
+  assert.deepEqual(parsed.doc.root, doc.root);
+  assert.equal(parsed.doc.format, 'obsidian-mind');
+  assert.equal(parsed.doc.version, 1);
+});
+
+test('空文件返回 blank 与默认根', () => {
+  const parsed = parseMind('   ');
+  assert.equal(parsed.blank, true);
+  assert.equal(parsed.doc.root.text, '中心主题');
+});
+
+test('非法 JSON 抛 MindParseError', () => {
+  assert.throws(() => parseMind('{ not json'), MindParseError);
+  assert.throws(() => parseMind('{"foo":1}'), MindParseError);
+});
+
+test('解析自动修复：缺失 id、重复 id、非法 children', () => {
+  const text = JSON.stringify({
+    root: {
+      text: '根',
+      children: [
+        { id: 'dup', text: 'x' },
+        { id: 'dup', text: 'y' },
+        { text: 'z', children: 'not-array' },
+      ],
+    },
+  });
+  const { doc } = parseMind(text);
+  const ids = flattenAll(doc).map((n) => n.id);
+  assert.equal(new Set(ids).size, ids.length, 'id 应唯一');
+  assert.equal(doc.root.children.length, 3);
+  const last = doc.root.children[2];
+  assert.deepEqual(last.children, []);
+});
+
+test('findNode / findParent 定位正确', () => {
+  const { doc, a, a1 } = seed();
+  assert.equal(findNode(doc.root, a)?.text, 'A');
+  assert.equal(findNode(doc.root, a1)?.text, 'A1');
+  assert.equal(findParent(doc.root, a1)?.id, a);
+  assert.equal(findParent(doc.root, doc.root.id), null);
+});
+
+test('addChild / addSibling / removeNode', () => {
+  const { doc, a, a1, a2 } = seed();
+  assert.equal(findParent(doc.root, a1)?.id, a);
+  // addSibling 插在 a1 之后
+  const sib = addSibling(doc, a1, 'A1b');
+  const parent = findParent(sib.doc.root, sib.nodeId);
+  assert.equal(parent?.id, a);
+  const kids = parent!.children.map((c) => c.id);
+  assert.deepEqual(kids, [a1, sib.nodeId, a2]);
+  // remove
+  const rm = removeNode(sib.doc, sib.nodeId);
+  assert.equal(rm.removed, true);
+  assert.equal(findNode(rm.doc.root, sib.nodeId), null);
+  // 根不能删
+  assert.equal(removeNode(doc, doc.root.id).removed, false);
+});
+
+test('removeNodes：批量删除、忽略根、跳过祖先已覆盖的子节点', () => {
+  const { doc, a, b, a1 } = seed();
+  // 删除 A 与 A1：A1 是 A 的子孙，随 A 一起删，不重复计数
+  const r1 = removeNodes(doc, [a, a1]);
+  assert.equal(r1.removed, true);
+  assert.equal(r1.count, 1);
+  assert.equal(findNode(r1.doc.root, a), null);
+  assert.equal(findNode(r1.doc.root, b)?.id, b);
+  // 根被忽略
+  const r2 = removeNodes(doc, [doc.root.id]);
+  assert.equal(r2.removed, false);
+  // 空集合 / 不存在 id
+  assert.equal(removeNodes(doc, []).removed, false);
+  assert.equal(removeNodes(doc, ['nope']).removed, false);
+});
+
+test('更新文本若未变则返回同一引用', () => {
+  const { doc, a } = seed();
+  const same = updateText(doc, a, 'A');
+  assert.equal(same, doc);
+  const changed = updateText(doc, a, 'A改');
+  assert.notEqual(changed, doc);
+  assert.equal(findNode(changed.root, a)?.text, 'A改');
+});
+
+test('删除线：toggleDone 往返，不改文字与结构', () => {
+  const { doc, a } = seed();
+  const on = toggleDone(doc, a);
+  assert.notEqual(on, doc);
+  const node = findNode(on.root, a)!;
+  assert.equal(node.done, true);
+  assert.equal(node.text, 'A');
+  assert.equal(node.children.length, 2);
+
+  const off = toggleDone(on, a);
+  assert.equal(findNode(off.root, a)?.done, undefined);
+});
+
+test('删除线：setDone 可批量设置与取反', () => {
+  const { doc, a, b } = seed();
+  const on = setDone(doc, [a, b], true);
+  assert.equal(findNode(on.root, a)?.done, true);
+  assert.equal(findNode(on.root, b)?.done, true);
+  const same = setDone(on, [a], true);
+  assert.equal(same, on, '已是目标状态时返回同一引用');
+  const off = setDone(on, [a], false);
+  assert.equal(findNode(off.root, a)?.done, undefined);
+  assert.equal(findNode(off.root, b)?.done, true);
+});
+
+test('删除线：序列化后能往返保留', () => {
+  const { doc, a } = seed();
+  const on = toggleDone(doc, a);
+  const round = parseMind(serializeMind(on)).doc;
+  assert.equal(findNode(round.root, a)?.done, true);
+});
+
+test('moveNode：不能移进自己子树、根不能移', () => {
+  const { doc, a, a1, b } = seed();
+  const bad = moveNode(doc, a, a1, 0);
+  assert.equal(bad, doc);
+  const rootMove = moveNode(doc, doc.root.id, a, 0);
+  assert.equal(rootMove, doc);
+  // 合法：把 B 移到 A 下
+  const legit = moveNode(doc, b, a, 0);
+  assert.equal(findParent(legit.root, b)?.id, a);
+});
+
+test('indent/outdent 调整层级', () => {
+  const { doc, a, b, a1 } = seed();
+  // B 缩进到 A 下
+  const ind = indentNode(doc, b);
+  assert.equal(findParent(ind.root, b)?.id, a);
+  // A1 提升：成为 A 的兄弟（根的子节点，排在 A 后）
+  const out = outdentNode(doc, a1);
+  assert.equal(findParent(out.root, a1)?.id, doc.root.id);
+  const order = out.root.children.map((c) => c.id);
+  assert.ok(order.indexOf(a1) === order.indexOf(a) + 1);
+});
+
+test('moveSibling 上下移动', () => {
+  const { doc, a, b } = seed();
+  const up = moveSibling(doc, b, -1);
+  const order = up.root.children.map((c) => c.id);
+  assert.deepEqual(order, [b, a]);
+  // 已在顶部再上移无变化
+  assert.equal(moveSibling(up, b, -1), up);
+});
+
+test('moveAfterSibling：同级重排/跨父移动/拒绝非法', () => {
+  const { doc, a, b, a1, a2 } = seed();
+  // 同父：B 移到 A 之后 → [A, B]（原位不动，引用可变）
+  const keep = moveAfterSibling(doc, b, a);
+  assert.deepEqual(keep.root.children.map((c) => c.id), [a, b]);
+  // 同父：A 移到 B 之后 → [B, A]
+  const reorder = moveAfterSibling(doc, a, b);
+  assert.deepEqual(reorder.root.children.map((c) => c.id), [b, a]);
+  // 跨父：A1 移到根下的 B 之后，成为根的第三个子节点
+  const cross = moveAfterSibling(doc, a1, b);
+  assert.deepEqual(cross.root.children.map((c) => c.id), [a, b, a1]);
+  assert.equal(findParent(cross.root, a1)?.id, doc.root.id);
+  // A 下只剩 A2
+  const aNode = findNode(cross.root, a)!;
+  assert.deepEqual(aNode.children.map((c) => c.id), [a2]);
+  // 不能把 A 挪到自己后代 A1 之后
+  assert.equal(moveAfterSibling(doc, a, a1), doc);
+  // 根不能移动
+  assert.equal(moveAfterSibling(doc, doc.root.id, a), doc);
+});
+
+test('toggleCollapse 与 flattenVisible 隐藏子树', () => {
+  const { doc, a, a1 } = seed();
+  const folded = toggleCollapse(doc, a);
+  const vis = flattenVisible(folded).map((n) => n.id);
+  assert.ok(vis.includes(a));
+  assert.ok(!vis.includes(a1), '折叠后子节点不进入可见列表');
+  // 展开恢复
+  const open = toggleCollapse(folded, a);
+  assert.ok(flattenVisible(open).map((n) => n.id).includes(a1));
+});
+
+test('subtreeIds 收集整棵子树', () => {
+  const { doc, a, a1, a2 } = seed();
+  const ids = subtreeIds(findNode(doc.root, a)!);
+  assert.ok(ids.has(a) && ids.has(a1) && ids.has(a2));
+});
+
+test('布局：深度决定 x 递增，父子各成一条边', () => {
+  const { doc } = seed();
+  const size = (): { width: number; height: number } => ({ width: 100, height: 30 });
+  const layout = layoutRightward(doc, size, { hGap: 50, vGap: 10, padding: 20 });
+  // 节点数：root, A, A1, A2, B = 5
+  assert.equal(layout.boxes.size, 5);
+  assert.equal(layout.edges.length, 4); // root-A, root-B, A-A1, A-A2
+  const root = layout.boxes.get(doc.root.id)!;
+  assert.equal(root.depth, 0);
+  // 同层 x 相同
+  const a = layout.boxes.get(doc.root.children[0].id)!;
+  const b = layout.boxes.get(doc.root.children[1].id)!;
+  assert.equal(a.x, b.x);
+  assert.ok(a.x > root.x);
+  // 子节点在更深层
+  const a1 = layout.boxes.get(doc.root.children[0].children[0].id)!;
+  assert.ok(a1.x > a.x);
+  assert.ok(layout.width > 0 && layout.height > 0);
+});
+
+test('布局：折叠节点不出现子节点也不连线', () => {
+  const { doc, a } = seed();
+  const folded = toggleCollapse(doc, a);
+  const size = (): { width: number; height: number } => ({ width: 80, height: 24 });
+  const layout = layoutRightward(folded, size);
+  const a1 = findNode(folded.root, a)!.children[0];
+  assert.equal(layout.boxes.has(a1.id), false);
+  assert.equal(layout.edges.some((e) => e.toId === a1.id), false);
+});
+
+// 确认根节点没有 parent 且布局不抛错
+test('布局对单节点文档安全', () => {
+  const doc = createDoc('只有根');
+  const layout = layoutRightward(doc, () => ({ width: 60, height: 20 }));
+  assert.equal(layout.boxes.size, 1);
+  const rootBox = layout.boxes.get(doc.root.id) as
+    | { parentId: string | null }
+    | undefined;
+  assert.ok(rootBox);
+  assert.equal(rootBox!.parentId, null);
+});
+
+// 防止 TS 未使用告警：引用类型
+const _t: MindNode = createDoc().root;
+void _t;

@@ -1,0 +1,378 @@
+// 导图渲染工具：只做 DOM / SVG 产出，不含业务状态。
+// 模型布局在 model.ts，这里负责把布局画出来，以及导出 SVG / PNG。
+
+import type { LayoutResult, MindDoc, MindNode } from './model.ts';
+
+export const NODE_FONT_SIZE = 14;
+export const ROOT_FONT_SIZE = 15;
+export const LINE_HEIGHT = 1.4;
+export const PAD_X = 14;
+export const PAD_Y = 8;
+export const TEXT_MAX_WIDTH = 240;
+export const NODE_RADIUS = 9;
+
+// 离屏 canvas，仅用于测量文字宽度（导出时按同样规则换行）
+let measureCtx: CanvasRenderingContext2D | null = null;
+function ctx(): CanvasRenderingContext2D | null {
+  if (measureCtx) return measureCtx;
+  const canvas = document.createElement('canvas');
+  measureCtx = canvas.getContext('2d');
+  return measureCtx;
+}
+
+export function measureTextWidth(text: string, font: string): number {
+  const c = ctx();
+  if (!c) return text.length * NODE_FONT_SIZE * 0.6;
+  c.font = font;
+  return c.measureText(text).width;
+}
+
+/** 切词：拉丁词不拆，CJK 逐字，空格单独成词 */
+function tokenize(s: string): string[] {
+  const tokens: string[] = [];
+  let buf = '';
+  for (const ch of s) {
+    if (ch === ' ') {
+      if (buf) {
+        tokens.push(buf);
+        buf = '';
+      }
+      tokens.push(' ');
+    } else if (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch)) {
+      if (buf) {
+        tokens.push(buf);
+        buf = '';
+      }
+      tokens.push(ch);
+    } else {
+      buf += ch;
+    }
+  }
+  if (buf) tokens.push(buf);
+  return tokens;
+}
+
+/** 贪心换行：优先在空格处断，CJK 逐字断。返回至少一行。 */
+export function wrapTextLines(text: string, maxWidth: number, font: string): string[] {
+  const content = text.length === 0 ? ' ' : text;
+  const lines: string[] = [];
+  for (const paragraph of content.split('\n')) {
+    if (paragraph === '') {
+      lines.push('');
+      continue;
+    }
+    let line = '';
+    const tokens = tokenize(paragraph);
+    for (const token of tokens) {
+      const candidate = line + token;
+      if (line !== '' && measureTextWidth(candidate, font) > maxWidth) {
+        lines.push(line);
+        line = token.replace(/^\s+/, '');
+      } else {
+        line = candidate;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
+// 实时节点 DOM（纯标准 DOM，不依赖 obsidian 的 DOM 扩展）
+// ---------------------------------------------------------------------------
+
+export interface NodeElParams {
+  id: string;
+  text: string;
+  isRoot: boolean;
+  hasChildren: boolean;
+  collapsed: boolean;
+  hiddenCount?: number;
+  /** 删除线 */
+  done?: boolean;
+}
+
+export function createNodeEl(p: NodeElParams): HTMLElement {
+  const node = document.createElement('div');
+  node.classList.add('om-node');
+  if (p.isRoot) node.classList.add('is-root');
+  node.dataset.id = p.id;
+
+  const body = document.createElement('div');
+  body.classList.add('om-node-body');
+  const span = document.createElement('span');
+  span.classList.add('om-node-text');
+  const isEmpty = p.text.trim().length === 0;
+  if (isEmpty) node.classList.add('is-empty');
+  if (p.done) node.classList.add('is-done');
+  span.textContent = isEmpty ? '空白' : p.text;
+  span.style.maxWidth = `${TEXT_MAX_WIDTH}px`;
+  body.appendChild(span);
+  node.appendChild(body);
+
+  if (p.hasChildren) {
+    const toggle = document.createElement('button');
+    toggle.classList.add('om-collapse');
+    toggle.setAttribute('type', 'button');
+    toggle.setAttribute('aria-label', p.collapsed ? '展开' : '折叠');
+    if (p.collapsed) {
+      // 收起态：节点本身也带标记，按钮常显（不依赖悬浮）
+      node.classList.add('is-collapsed');
+      toggle.classList.add('is-collapsed');
+      const n = p.hiddenCount ?? 0;
+      toggle.textContent = String(n);
+      toggle.title = `展开（${n} 个下级）`;
+    } else {
+      toggle.textContent = '\u2212';
+      toggle.title = '折叠';
+    }
+    node.appendChild(toggle);
+  }
+  return node;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const EDGE_RADIUS = 12;
+/** 干线距子节点列左侧的固定距离；只由子节点列决定，与父节点宽度无关 */
+const TRUNK_GUTTER = 22;
+
+/**
+ * 干线 x：只取决于子节点所在列。
+ * 同一层的父节点宽窄不同，若按各自宽度算干线，同层会出现两根几乎重合的竖线，
+ * 看起来就是「竖线重叠」。
+ */
+function trunkXFor(from: Rect, childX: number): number {
+  const x1 = from.x + from.width;
+  return Math.min(Math.max(childX - TRUNK_GUTTER, x1 + 8), childX - 8);
+}
+
+/** 父 → 单个子节点：一条圆角折线，竖段落在干线位置上 */
+function elbowPath(from: Rect, child: Rect): string {
+  const x1 = from.x + from.width;
+  const y1 = from.y + from.height / 2;
+  const x2 = child.x;
+  const y2 = child.y + child.height / 2;
+  const dx = x2 - x1;
+  if (dx <= 0.5) return `M ${x1} ${y1} L ${x2} ${y2}`;
+  if (Math.abs(y2 - y1) < 0.5) return `M ${x1} ${y1} H ${x2}`;
+  const cx = trunkXFor(from, x2);
+  const dir = y2 > y1 ? 1 : -1;
+  const rStem = Math.min(EDGE_RADIUS, Math.max(0, cx - x1 - 1), Math.abs(y2 - y1) / 2);
+  const rBranch = Math.min(EDGE_RADIUS, Math.max(0, x2 - cx - 1), Math.abs(y2 - y1) / 2);
+  return [
+    `M ${x1} ${y1}`,
+    `H ${cx - rStem}`,
+    `Q ${cx} ${y1} ${cx} ${y1 + dir * rStem}`,
+    `V ${y2 - dir * rBranch}`,
+    `Q ${cx} ${y2} ${cx + rBranch} ${y2}`,
+    `H ${x2}`,
+  ].join(' ');
+}
+
+/**
+ * 一个父节点到其全部子节点的连线：共用一根竖直干线，子节点从干线分支出去。
+ * 主体是直角折线，只在拐角处做小圆角（飞书导图那种）。
+ *
+ * 关键：干线两端要裁到首/末分支圆角的切点。
+ * 若干线按首末子节点中心画满、分支又做圆角，端头会多出一截线头，
+ * 和圆弧重叠描边，看起来就是「竖线重叠、发毛」。
+ */
+export function buildEdgePaths(from: Rect, children: Rect[]): string[] {
+  if (children.length === 0) return [];
+  if (children.length === 1) return [elbowPath(from, children[0])];
+
+  const x1 = from.x + from.width;
+  const y1 = from.y + from.height / 2;
+  const items = children
+    .map((c) => ({ x: c.x, cy: c.y + c.height / 2 }))
+    .sort((a, b) => a.cy - b.cy);
+
+  const childX = Math.min(...items.map((i) => i.x));
+  const trunkX = trunkXFor(from, childX);
+  const top = items[0].cy;
+  const bottom = items[items.length - 1].cy;
+
+  // 分支圆角：受水平余量、竖直余量共同约束
+  const room = Math.max(0, childX - trunkX);
+  const radial = (cy: number): number =>
+    Math.min(EDGE_RADIUS, room / 2, Math.abs(cy - y1) / 2 + EDGE_RADIUS, (bottom - top) / 2 || EDGE_RADIUS);
+
+  const paths: string[] = [];
+  for (const it of items) {
+    const towards = it.cy > y1 + 0.5 ? 1 : it.cy < y1 - 0.5 ? -1 : 0;
+    if (towards === 0) {
+      paths.push(`M ${trunkX} ${it.cy} H ${it.x}`);
+      continue;
+    }
+    const r = radial(it.cy);
+    // 干线在 (trunkX, cy - towards*r) 处拐向子节点
+    paths.push(
+      `M ${trunkX} ${it.cy - towards * r} Q ${trunkX} ${it.cy} ${trunkX + r} ${it.cy} H ${it.x}`,
+    );
+  }
+
+  // 干线：裁到首末分支圆角的切点，且必须覆盖父节点的接线高度
+  const rTop = radial(top);
+  const rBottom = radial(bottom);
+  const trunkTop = Math.min(top + rTop, y1);
+  const trunkBottom = Math.max(bottom - rBottom, y1);
+  if (trunkBottom - trunkTop > 0.5) {
+    paths.push(`M ${trunkX} ${trunkTop} V ${trunkBottom}`);
+  }
+
+  // 父节点 → 干线：水平直线。父节点垂直居中于首末子节点之间，
+  // 干线必覆盖 y1，不需要根据子节点平均值再向上/下拐弯（否则根节点会出现钩状弧线）
+  paths.push(`M ${x1} ${y1} H ${trunkX}`);
+  return paths;
+}
+
+/** 兼容旧调用：单条父子线 */
+export function edgePath(from: Rect, to: Rect): string {
+  return buildEdgePaths(from, [to])[0] ?? '';
+}
+
+// ---------------------------------------------------------------------------
+// 导出 SVG / PNG
+// ---------------------------------------------------------------------------
+
+export interface ExportTheme {
+  background: string;
+  edge: string;
+  nodeFill: string;
+  nodeStroke: string;
+  text: string;
+  rootFill: string;
+  rootText: string;
+}
+
+// 末尾补上 emoji 字体，否则导出图里的 emoji 会退化成黑白轮廓或豆腐块
+const EXPORT_FAMILY = `-apple-system, "PingFang SC", "Microsoft YaHei", system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+
+function escapeXml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: ExportTheme, pad = 24): string {
+  const w = Math.ceil(layout.width + pad * 2);
+  const h = Math.ceil(layout.height + pad * 2);
+  const parts: string[] = [];
+  parts.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${EXPORT_FAMILY.replace(/"/g, "'")}">`,
+  );
+  parts.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="${theme.background}"/>`);
+  parts.push(`<g transform="translate(${pad},${pad})">`);
+
+  parts.push('<g fill="none" stroke-linecap="round">');
+  const childrenOf = new Map<string, Rect[]>();
+  for (const e of layout.edges) {
+    const to = layout.boxes.get(e.toId);
+    if (!to) continue;
+    const arr = childrenOf.get(e.fromId);
+    if (arr) arr.push(to);
+    else childrenOf.set(e.fromId, [to]);
+  }
+  for (const [fromId, kids] of childrenOf) {
+    const from = layout.boxes.get(fromId);
+    if (!from) continue;
+    const d = buildEdgePaths(from, kids).join(' ');
+    parts.push(`<path d="${d}" stroke="${theme.edge}" stroke-width="1.6"/>`);
+  }
+  parts.push('</g>');
+
+  const rootId = doc.root.id;
+  const nodeById = new Map<string, MindNode>();
+  const collectNodes = (node: MindNode): void => {
+    nodeById.set(node.id, node);
+    for (const c of node.children) collectNodes(c);
+  };
+  collectNodes(doc.root);
+  for (const box of layout.boxes.values()) {
+    const node = nodeById.get(box.id);
+    const text = node ? node.text : '';
+    const isRoot = box.id === rootId;
+    const fill = isRoot ? theme.rootFill : theme.nodeFill;
+    const stroke = isRoot ? theme.rootFill : theme.nodeStroke;
+    const textColor = isRoot ? theme.rootText : theme.text;
+    const fontSize = isRoot ? ROOT_FONT_SIZE : NODE_FONT_SIZE;
+    parts.push(
+      `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${NODE_RADIUS}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`,
+    );
+    const lines = wrapTextLines(text, Math.max(10, box.width - PAD_X * 2), `${fontSize}px ${EXPORT_FAMILY}`);
+    const lineH = fontSize * LINE_HEIGHT;
+    const totalH = lines.length * lineH;
+    const isDone = node?.done === true;
+    const startY = box.y + box.height / 2 - totalH / 2 + lineH / 2;
+    const cx = box.x + box.width / 2;
+    parts.push(
+      `<text x="${cx}" y="${startY}" fill="${textColor}" font-size="${fontSize}" text-anchor="middle" dominant-baseline="central"${
+        isDone ? ' text-decoration="line-through"' : ''
+      }${isDone ? ' opacity="0.6"' : ''}>`,
+    );
+    lines.forEach((line, i) => {
+      const safe = escapeXml(line === '' ? ' ' : line);
+      parts.push(`<tspan x="${cx}" y="${startY + i * lineH}">${safe}</tspan>`);
+    });
+    parts.push('</text>');
+  }
+
+  parts.push('</g></svg>');
+  return parts.join('');
+}
+
+export function svgToDataUrl(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** 把 SVG 光栅化成 PNG。scale=2 输出高清图。 */
+export async function rasterizeSvgToPng(
+  svg: string,
+  width: number,
+  height: number,
+  background: string,
+  scale = 2,
+): Promise<Blob> {
+  return new Promise<Blob>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const c = canvas.getContext('2d');
+      if (!c) {
+        reject(new Error('无法创建画布'));
+        return;
+      }
+      c.fillStyle = background;
+      c.fillRect(0, 0, canvas.width, canvas.height);
+      c.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('PNG 生成失败'));
+      }, 'image/png');
+    };
+    img.onerror = () => reject(new Error('SVG 转图片失败'));
+    img.src = svgToDataUrl(svg);
+  });
+}
