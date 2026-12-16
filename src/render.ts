@@ -12,8 +12,10 @@ import {
 export const NODE_FONT_SIZE = 14;
 export const ROOT_FONT_SIZE = 15;
 export const LINE_HEIGHT = 1.45;
-export const PAD_X = 14;
-export const ROOT_PAD_X = 16;
+/** 含 1px 透明/实线边框在内的内容内边距（导出时按同样规则排版） */
+export const PAD_X = 15;
+export const ROOT_PAD_X = 17;
+export const DEEP_PAD_X = 9;
 export const PAD_Y = 8;
 export const TEXT_MAX_WIDTH = 240;
 export const NODE_RADIUS = 10;
@@ -100,6 +102,8 @@ export interface NodeElParams {
   done?: boolean;
   /** 前置图标 id */
   icon?: string;
+  /** 节点深度（0 根 / 1 一级子节点 / ≥2 简约文本） */
+  depth?: number;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
@@ -110,6 +114,7 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   const node = document.createElement('div');
   node.classList.add('om-node');
   if (p.isRoot) node.classList.add('is-root');
+  else node.classList.add((p.depth ?? 1) === 1 ? 'om-depth-1' : 'om-depth-deep');
   node.dataset.id = p.id;
 
   const body = document.createElement('div');
@@ -504,14 +509,17 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const node = nodeById.get(box.id);
     const text = node ? node.text : '';
     const isRoot = box.id === rootId;
-    const fill = isRoot ? theme.rootFill : theme.nodeFill;
-    const stroke = isRoot ? theme.rootFill : theme.nodeStroke;
     const textColor = isRoot ? theme.rootText : theme.text;
     const fontSize = isRoot ? ROOT_FONT_SIZE : NODE_FONT_SIZE;
-    const padX = isRoot ? ROOT_PAD_X : PAD_X;
-    parts.push(
-      `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${isRoot ? ROOT_RADIUS : NODE_RADIUS}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`,
-    );
+    const depth = box.depth;
+    const isLevel1 = depth === 1;
+    // 仅根节点与一级子节点带底色卡片；更深层级保持极简纯文本
+    if (isRoot || isLevel1) {
+      parts.push(
+        `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${isRoot ? ROOT_RADIUS : NODE_RADIUS}" fill="${isRoot ? theme.rootFill : theme.nodeFill}"/>`,
+      );
+    }
+    const padX = isRoot ? ROOT_PAD_X : isLevel1 ? PAD_X : DEEP_PAD_X;
     const iconInner = node?.icon ? nodeIconSvgContent(node.icon) : null;
     const iconReserve = iconInner ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
     if (iconInner) {
@@ -526,7 +534,7 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const isItalic = node?.italic === true;
     const isUnderline = node?.underline === true;
     const isDone = node?.done === true;
-    const weight = isBold ? 700 : isRoot ? 600 : 400;
+    const weight = isBold ? 700 : isRoot ? 600 : isLevel1 ? 500 : 400;
     const font = `${isItalic ? 'italic ' : ''}${weight} ${fontSize}px ${EXPORT_FAMILY}`;
     const lines = wrapTextLines(text, textWidth, font);
     const lineH = fontSize * LINE_HEIGHT;

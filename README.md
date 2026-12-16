@@ -2,7 +2,7 @@
 
 Mind Outline is an Obsidian plugin that turns each standalone `.mind` file into a Mubu-style mind map. Outline and canvas are two live views of the same tree: edits sync both ways, layout is computed automatically, and everything can be exported as PNG/SVG or exchanged with Markdown, OPML, FreeMind, and Mermaid.
 
-中文说明：一个 `.mind` 文件就是一张幕布式思维导图，**大纲与导图是同一份数据的两种视图**，双向同步、位置自动排布（不存坐标），可导出 PNG / SVG。浅色/深色主题独立调校了画布点阵、节点卡片、连线、折叠钮与浮层配色。
+中文说明：一个 `.mind` 文件就是一张幕布式思维导图，**大纲与导图是同一份数据的两种视图**，双向同步、位置自动排布（不存坐标），可导出 PNG / SVG。浅色/深色主题独立调校了画布点阵、节点层级样式、连线、折叠钮与浮层配色；默认仅根节点与一级子节点带底色卡片，二级及更深节点为无边框无填充的极简文本（对齐飞书简约风格）。
 
 ## 是什么
 

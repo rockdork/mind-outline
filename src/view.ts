@@ -1050,6 +1050,7 @@ export class MindFileView extends FileView {
         isRoot: f.id === this.doc.root.id,
         hasChildren: f.hasChildren,
         collapsed: f.collapsed,
+        depth: f.depth,
         hiddenCount: f.collapsed ? subtreeIds(node).size - 1 : undefined,
         done: node.done === true,
         icon: node.icon,
@@ -2754,13 +2755,13 @@ export class MindFileView extends FileView {
   /** 导出用布局：克隆并清掉所有折叠标记，补测被折叠隐藏的节点尺寸 */
   private buildExpandedExportLayout(): { layout: LayoutResult; doc: MindDoc } {
     const expanded = cloneDoc(this.doc);
-    const all: MindNode[] = [];
-    const walk = (node: MindNode): void => {
+    const all: { node: MindNode; depth: number }[] = [];
+    const walk = (node: MindNode, depth: number): void => {
       delete node.collapsed;
-      all.push(node);
-      for (const c of node.children) walk(c);
+      all.push({ node, depth });
+      for (const c of node.children) walk(c, depth + 1);
     };
-    walk(expanded.root);
+    walk(expanded.root, 0);
 
     const sizes = new Map<string, NodeSize>();
     const fallbackSize = (n: MindNode): NodeSize => ({
@@ -2773,11 +2774,12 @@ export class MindFileView extends FileView {
       'position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;';
     this.bodyEl.appendChild(layer);
     try {
-      for (const n of all) {
+      for (const { node: n, depth } of all) {
         const el = createNodeEl({
           id: n.id,
           text: n.text,
           isRoot: n.id === expanded.root.id,
+          depth,
           hasChildren: n.children.length > 0,
           collapsed: false,
           done: n.done === true,
