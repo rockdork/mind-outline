@@ -2864,14 +2864,30 @@ export class MindFileView extends FileView {
     const cs = getComputedStyle(this.contentEl);
     const v = (name: string, fallback: string): string =>
       cs.getPropertyValue(name).trim() || fallback;
+    const baseSize = parseFloat(cs.fontSize) || 16;
+    const rawLh = cs.lineHeight;
+    let lineHeight = 1.6;
+    if (rawLh.endsWith('px')) {
+      const n = parseFloat(rawLh);
+      if (Number.isFinite(n) && baseSize > 0) lineHeight = n / baseSize;
+    } else if (rawLh !== 'normal') {
+      const n = parseFloat(rawLh);
+      if (Number.isFinite(n) && n > 0) lineHeight = n;
+    }
+    // cs.fontFamily 已是解析后的实际字体栈（custom property 会返回未解析的 var(...) 不能直接用）
+    const fontFamily = cs.fontFamily && cs.fontFamily !== '' ? cs.fontFamily : undefined;
     return {
       background: v('--om-export-bg', '#ffffff'),
       edge: v('--om-export-edge', '#9aa0a6'),
       nodeFill: v('--om-export-node-bg', '#f1f2f4'),
-      nodeStroke: v('--om-export-node-border', '#dcdfe3'),
+      nodeStroke: v('--om-export-node-border', '#dfe1e5'),
       text: v('--om-export-text', '#222222'),
-      rootFill: v('--om-export-root-bg', '#6c5ce7'),
+      rootFill: v('--om-export-root-bg', '#5b6cf5'),
       rootText: v('--om-export-root-text', '#ffffff'),
+      fontFamily,
+      fontSize: baseSize * 0.9,
+      rootFontSize: baseSize * 0.95,
+      lineHeight,
     };
   }
 

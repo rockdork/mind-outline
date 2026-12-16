@@ -43,10 +43,19 @@
   --om-export-root-bg: var(--interactive-accent, #5b6cf5);
   --om-export-root-text: var(--text-on-accent, #ffffff);
 
+  /* 字体跟随 Obsidian 编辑器：正文字体、字号与行高都取主题变量 */
+  --om-font: var(--font-text, var(--font-interface, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif));
+  --om-font-size: var(--font-text-size, 16px);
+  --om-node-size: calc(var(--om-font-size) * 0.9);
+  --om-root-size: calc(var(--om-font-size) * 0.95);
+  --om-line-height: var(--line-height-normal, 1.6);
+
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  font-family: var(--om-font);
+  font-size: var(--om-font-size);
   color: var(--om-text);
   background: var(--om-bg);
 }
@@ -423,8 +432,8 @@
 
 button.om-dock-style-btn {
   position: relative;
-  font-family: var(--font-text, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
-  font-size: 14px;
+  font-family: var(--om-font);
+  font-size: var(--om-node-size);
   font-weight: 700;
   line-height: 1;
 }
@@ -816,8 +825,8 @@ button.om-dock-swatch.is-active {
   background: var(--om-node-bg);
   border: 1px solid var(--om-node-border);
   color: var(--om-text);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: var(--om-node-size);
+  line-height: var(--om-line-height);
   box-shadow: var(--om-shadow-node);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
@@ -986,7 +995,7 @@ button.om-dock-swatch.is-active {
   border-color: transparent;
   color: var(--om-root-text);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--om-root-size);
   box-shadow: var(--om-shadow-root);
 }
 
@@ -1151,8 +1160,8 @@ button.om-dock-swatch.is-active {
   border: 1px solid var(--om-accent);
   background: var(--om-surface);
   color: var(--om-text);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: var(--om-node-size);
+  line-height: var(--om-line-height);
   font-family: inherit;
   outline: none;
   box-shadow: none;
@@ -1329,8 +1338,9 @@ button.om-dock-swatch.is-active {
   min-width: 4px;
   padding: 1px 4px;
   border-radius: 5px;
-  font-size: 14px;
-  line-height: 1.55;
+  font-family: var(--om-font);
+  font-size: var(--om-font-size);
+  line-height: var(--om-line-height);
   color: var(--om-text);
   outline: none;
   white-space: pre-wrap;

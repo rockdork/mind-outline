@@ -448,6 +448,11 @@ export interface ExportTheme {
   text: string;
   rootFill: string;
   rootText: string;
+  /** 与画布实际渲染一致的正文字体、字号、根节点字号与行高（缺省回退到默认值） */
+  fontFamily?: string;
+  fontSize?: number;
+  rootFontSize?: number;
+  lineHeight?: number;
 }
 
 // 末尾补上 emoji 字体，否则导出图里的 emoji 会退化成黑白轮廓或豆腐块
@@ -470,11 +475,17 @@ const EXPORT_HIGHLIGHTS: Record<string, { bg: string; text: string }> = {
 };
 
 export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: ExportTheme, pad = 24): string {
+  const nodeFont = theme.fontSize ?? NODE_FONT_SIZE;
+  const rootFont = theme.rootFontSize ?? ROOT_FONT_SIZE;
+  const lineHeight = theme.lineHeight ?? LINE_HEIGHT;
+  const family = theme.fontFamily
+    ? `${theme.fontFamily}, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`
+    : EXPORT_FAMILY;
   const w = Math.ceil(layout.width + pad * 2);
   const h = Math.ceil(layout.height + pad * 2);
   const parts: string[] = [];
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${EXPORT_FAMILY.replace(/"/g, "'")}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${family.replace(/"/g, "'")}">`,
   );
   parts.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="${theme.background}"/>`);
   parts.push(`<g transform="translate(${pad},${pad})">`);
@@ -508,7 +519,7 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const text = node ? node.text : '';
     const isRoot = box.id === rootId;
     const textColor = isRoot ? theme.rootText : theme.text;
-    const fontSize = isRoot ? ROOT_FONT_SIZE : NODE_FONT_SIZE;
+    const fontSize = isRoot ? rootFont : nodeFont;
     const depth = box.depth;
     const isLevel1 = depth === 1;
     // 仅根节点与一级子节点带底色卡片；更深层级保持极简纯文本
@@ -533,9 +544,9 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const isUnderline = node?.underline === true;
     const isDone = node?.done === true;
     const weight = isBold ? 700 : isRoot ? 600 : isLevel1 ? 500 : 400;
-    const font = `${isItalic ? 'italic ' : ''}${weight} ${fontSize}px ${EXPORT_FAMILY}`;
+    const font = `${isItalic ? 'italic ' : ''}${weight} ${fontSize}px ${family}`;
     const lines = wrapTextLines(text, textWidth, font);
-    const lineH = fontSize * LINE_HEIGHT;
+    const lineH = fontSize * lineHeight;
     const totalH = lines.length * lineH;
     const startY = box.y + box.height / 2 - totalH / 2 + lineH / 2;
     const cx = textLeft + textWidth / 2;
