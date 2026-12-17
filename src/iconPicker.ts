@@ -1,5 +1,6 @@
 import { App, Modal } from 'obsidian';
 import { icon } from './icons';
+import { t } from './i18n';
 import {
   NODE_ICON_GROUPS,
   createNodeIconElement,
@@ -35,20 +36,20 @@ export class IconPickerModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     this.modalEl.addClass('om-modal-shell', 'om-icon-shell');
-    this.titleEl.setText('选择节点图标');
+    this.titleEl.setText(t('选择节点图标', 'Choose node icon'));
     contentEl.empty();
     contentEl.addClass('om-icon-content');
-    contentEl.setAttribute('aria-label', '选择节点图标');
+    contentEl.setAttribute('aria-label', t('选择节点图标', 'Choose node icon'));
 
     const count = this.opts.count ?? 1;
     const header = contentEl.createDiv({ cls: 'om-icon-header' });
-    header.createDiv({ cls: 'om-icon-title', text: '选择节点图标' });
+    header.createDiv({ cls: 'om-icon-title', text: t('选择节点图标', 'Choose node icon') });
     header.createDiv({
       cls: 'om-icon-subtitle',
       text:
         count > 1
-          ? `点击应用到选中的 ${count} 个节点`
-          : '作为前导图标显示在节点文字之前',
+          ? t(`点击应用到选中的 ${count} 个节点`, `Click to apply to ${count} selected nodes`)
+          : t('作为前导图标显示在节点文字之前', 'Shown as a leading icon before the node text'),
     });
 
     const top = contentEl.createDiv({ cls: 'om-icon-top' });
@@ -62,14 +63,14 @@ export class IconPickerModal extends Modal {
     // 不写 type="text"：Obsidian 主题与用户片段用 input[type=text] 全局描边，省略 type 即默认文本输入，避开它们
     const search = searchWrap.createEl('input', {
       cls: 'om-icon-search',
-      attr: { placeholder: '搜索图标…', 'aria-label': '搜索图标' },
+      attr: { placeholder: t('搜索图标…', 'Search icons…'), 'aria-label': t('搜索图标', 'Search icons') },
     });
     search.spellcheck = false;
 
     if (this.opts.current) {
       const clear = top.createEl('button', {
         cls: 'om-icon-clear',
-        attr: { type: 'button', title: '移除当前图标', 'aria-label': '移除当前图标' },
+        attr: { type: 'button', title: t('移除当前图标', 'Remove icon'), 'aria-label': t('移除当前图标', 'Remove icon') },
       });
       clear.appendChild(icon('eraser'));
       clear.addEventListener('click', () => this.pick(null));
@@ -119,7 +120,7 @@ export class IconPickerModal extends Modal {
 
     const empty = contentEl.createDiv({
       cls: 'om-icon-empty',
-      text: '没有匹配的图标',
+      text: t('没有匹配的图标', 'No matching icons'),
     });
     empty.hide();
 

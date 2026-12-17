@@ -58,6 +58,7 @@ import { MIND_ICON_ID, icon } from './icons';
 import { IconPickerModal } from './iconPicker';
 import { createNodeIconElement } from './nodeIconData';
 import { joinVaultPath, sanitizeFileName } from './modals';
+import { activeLanguage, t } from './i18n';
 
 export const VIEW_TYPE_MIND = 'obsidian-mind-view';
 export const MIND_EXTENSION = 'mind';
@@ -66,24 +67,24 @@ const SAVE_DELAY = 300;
 const OUTLINE_INDENT = 22;
 const OUTLINE_GUIDE_X = 39;
 
-const LAYOUT_OPTIONS: { kind: LayoutKind; label: string }[] = [
-  { kind: 'right', label: '向右逻辑图' },
-  { kind: 'left', label: '向左逻辑图' },
-  { kind: 'mindmap', label: '思维导图（左右分布）' },
-  { kind: 'org', label: '组织结构图（向下）' },
+const LAYOUT_OPTIONS: { kind: LayoutKind; getLabel: () => string }[] = [
+  { kind: 'right', getLabel: () => t('向右逻辑图', 'Right logic chart') },
+  { kind: 'left', getLabel: () => t('向左逻辑图', 'Left logic chart') },
+  { kind: 'mindmap', getLabel: () => t('思维导图（左右分布）', 'Mind map (split)') },
+  { kind: 'org', getLabel: () => t('组织结构图（向下）', 'Org chart (down)') },
 ];
 
-const EDGE_OPTIONS: { style: EdgeStyle; label: string }[] = [
-  { style: 'elbow', label: '折线' },
-  { style: 'curve', label: '曲线' },
+const EDGE_OPTIONS: { style: EdgeStyle; getLabel: () => string }[] = [
+  { style: 'elbow', getLabel: () => t('折线', 'Elbow') },
+  { style: 'curve', getLabel: () => t('曲线', 'Curve') },
 ];
 
-const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
-  yellow: '黄色',
-  green: '绿色',
-  blue: '蓝色',
-  purple: '紫色',
-  pink: '粉色',
+const HIGHLIGHT_LABELS: Record<HighlightColor, () => string> = {
+  yellow: () => t('黄色', 'Yellow'),
+  green: () => t('绿色', 'Green'),
+  blue: () => t('蓝色', 'Blue'),
+  purple: () => t('紫色', 'Purple'),
+  pink: () => t('粉色', 'Pink'),
 };
 
 interface HelpRow {
@@ -91,28 +92,30 @@ interface HelpRow {
   keys: string[];
 }
 
-const HELP_ROWS: HelpRow[] = [
-  { label: '选中节点', keys: ['单击'] },
-  { label: '多选节点', keys: ['Shift/⌘', '单击'] },
-  { label: '框选节点', keys: ['拖空白'] },
-  { label: '编辑文字', keys: ['双击', 'F2'] },
-  { label: '直接打字替换', keys: ['字符键'] },
-  { label: '粘贴为子节点', keys: ['Ctrl/⌘', 'V'] },
-  { label: '撤销 / 重做', keys: ['Ctrl/⌘', 'Z'] },
-  { label: '加子节点', keys: ['Tab'] },
-  { label: '加兄弟节点', keys: ['Enter'] },
-  { label: '提升一级', keys: ['Shift', 'Tab'] },
-  { label: '降级为子节点', keys: ['Ctrl/⌘', ']'] },
-  { label: '折叠 / 展开', keys: ['空格'] },
-  { label: '划线', keys: ['F3'] },
-  { label: '删除节点', keys: ['Delete'] },
-  { label: '上下移动兄弟', keys: ['Alt', '↑↓'] },
-  { label: '设置节点图标', keys: ['Ctrl/⌘', 'E'] },
-  { label: '拖动改层级', keys: ['拖节点'] },
-  { label: '平移画布', keys: ['滚轮'] },
-  { label: '缩放画布', keys: ['Ctrl/⌘', '滚轮'] },
-  { label: '适配视图', keys: ['Ctrl/⌘', '0'] },
-];
+function helpRows(): HelpRow[] {
+  return [
+    { label: t('选中节点', 'Select node'), keys: [t('单击', 'Click')] },
+    { label: t('多选节点', 'Multi-select'), keys: ['Shift/⌘', t('单击', 'Click')] },
+    { label: t('框选节点', 'Marquee select'), keys: [t('拖空白', 'Drag canvas')] },
+    { label: t('编辑文字', 'Edit text'), keys: [t('双击', 'Double-click'), 'F2'] },
+    { label: t('直接打字替换', 'Type to replace'), keys: [t('字符键', 'Any key')] },
+    { label: t('粘贴为子节点', 'Paste as children'), keys: ['Ctrl/⌘', 'V'] },
+    { label: t('撤销 / 重做', 'Undo / Redo'), keys: ['Ctrl/⌘', 'Z'] },
+    { label: t('加子节点', 'Add child'), keys: ['Tab'] },
+    { label: t('加兄弟节点', 'Add sibling'), keys: ['Enter'] },
+    { label: t('提升一级', 'Outdent'), keys: ['Shift', 'Tab'] },
+    { label: t('降级为子节点', 'Indent'), keys: ['Ctrl/⌘', ']'] },
+    { label: t('折叠 / 展开', 'Collapse / Expand'), keys: [t('空格', 'Space')] },
+    { label: t('划线', 'Strikethrough'), keys: ['F3'] },
+    { label: t('删除节点', 'Delete node'), keys: ['Delete'] },
+    { label: t('上下移动兄弟', 'Move sibling'), keys: ['Alt', '↑↓'] },
+    { label: t('设置节点图标', 'Set node icon'), keys: ['Ctrl/⌘', 'E'] },
+    { label: t('拖动改层级', 'Drag to restructure'), keys: [t('拖节点', 'Drag node')] },
+    { label: t('平移画布', 'Pan canvas'), keys: [t('滚轮', 'Wheel')] },
+    { label: t('缩放画布', 'Zoom canvas'), keys: ['Ctrl/⌘', t('滚轮', 'Wheel')] },
+    { label: t('适配视图', 'Fit view'), keys: ['Ctrl/⌘', '0'] },
+  ];
+}
 
 type Mode = 'map' | 'outline';
 
@@ -206,6 +209,11 @@ export class MindFileView extends FileView {
   private modeBtn!: HTMLButtonElement;
   private undoBtn!: HTMLButtonElement;
   private redoBtn!: HTMLButtonElement;
+  private topbarEl!: HTMLElement;
+  private moreMenuEl!: HTMLElement;
+  private moreGridBtn!: HTMLButtonElement;
+  private moreBtn!: HTMLButtonElement;
+  private renderedLang = '';
 
   constructor(leaf: WorkspaceLeaf, plugin: MindPlugin) {
     super(leaf);
@@ -299,7 +307,7 @@ export class MindFileView extends FileView {
   }
 
   getDisplayText(): string {
-    return this.file?.basename ?? '思维导图';
+    return this.file?.basename ?? t('思维导图', 'Mind map');
   }
 
   getIcon(): string {
@@ -393,10 +401,13 @@ export class MindFileView extends FileView {
 
     let text = '';
     try {
-      if (!this.file) throw new Error('没有关联文件');
+      if (!this.file) throw new Error(t('没有关联文件', 'No file attached'));
       text = await this.app.vault.read(this.file);
     } catch (e) {
-      this.loadError = `读取文件失败：${e instanceof Error ? e.message : String(e)}`;
+      this.loadError = t(
+        `读取文件失败：${e instanceof Error ? e.message : String(e)}`,
+        `Failed to read file: ${e instanceof Error ? e.message : String(e)}`,
+      );
       this.renderCurrent();
       return;
     }
@@ -408,8 +419,14 @@ export class MindFileView extends FileView {
     } catch (e) {
       this.loadError =
         e instanceof MindParseError
-          ? `文件解析失败：${e.message}（文件内容未被改动）`
-          : `文件解析失败：${e instanceof Error ? e.message : String(e)}`;
+          ? t(
+              `文件解析失败：${e.message}（文件内容未被改动）`,
+              `Failed to parse file: ${e.message} (file left untouched)`,
+            )
+          : t(
+              `文件解析失败：${e instanceof Error ? e.message : String(e)}`,
+              `Failed to parse file: ${e instanceof Error ? e.message : String(e)}`,
+            );
       this.renderCurrent();
       return;
     }
@@ -469,34 +486,38 @@ export class MindFileView extends FileView {
       return b;
     };
 
-    // 只保留没有替代方案的入口：视图切换、结构与分支线、撤销/重做、导出、快捷键
-    this.modeBtn = mk('list', '切换 导图/大纲', () => this.toggleMode());
+    // 左上胶囊：只放视图切换与结构/分支线
+    this.modeBtn = mk('list', t('切换 导图/大纲', 'Toggle map / outline'), () => this.toggleMode());
     this.toolbarEl.createDiv({ cls: 'om-sep' });
     const structureWrap = this.toolbarEl.createDiv({ cls: 'om-structure-wrap' });
     this.structureBtnEl = mk(
       'layout',
-      '结构与分支线',
+      t('结构与分支线', 'Structure & branch line'),
       () => this.toggleStructurePanel(),
       structureWrap,
     );
     this.structureBtnEl.classList.add('om-structure-btn');
     this.structureBtnEl.setAttribute('aria-expanded', 'false');
-    this.toolbarEl.createDiv({ cls: 'om-sep' });
-    this.undoBtn = mk('undo', '撤销 (Cmd/Ctrl+Z)', () => this.undo());
-    this.redoBtn = mk('redo', '重做 (Cmd/Ctrl+Shift+Z)', () => this.redo());
-    this.toolbarEl.createDiv({ cls: 'om-sep' });
+
+    // 右上胶囊：撤销 / 重做 / 导出 / 更多（网格背景、导入）
+    this.topbarEl = this.mainEl.createDiv({ cls: 'om-topbar' });
+    this.undoBtn = mk('undo', t('撤销 (Cmd/Ctrl+Z)', 'Undo (Cmd/Ctrl+Z)'), () => this.undo(), this.topbarEl);
+    this.redoBtn = mk('redo', t('重做 (Cmd/Ctrl+Shift+Z)', 'Redo (Cmd/Ctrl+Shift+Z)'), () => this.redo(), this.topbarEl);
 
     const mkMenu = (
       name: Parameters<typeof icon>[0],
       label: string,
       items: { title: string; onClick: () => void; icon?: string; separatorBefore?: boolean }[],
+      host: HTMLElement = this.topbarEl,
     ): HTMLButtonElement => {
-      const b = this.toolbarEl.createEl('button', {
+      const b = host.createEl('button', {
         cls: 'om-tbtn',
         attr: { type: 'button', 'aria-label': label, title: label },
       });
       b.appendChild(icon(name));
       b.addEventListener('click', (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
         const menu = new Menu();
         for (const it of items) {
           if (it.separatorBefore) menu.addSeparator();
@@ -513,40 +534,109 @@ export class MindFileView extends FileView {
       return b;
     };
 
-    // 所有导出合并为一个入口：图片 + 通用格式
-    mkMenu('download', '导出（PNG / SVG / Markdown / OPML / FreeMind / Mermaid）', [
+    // 导出：图片 + 通用格式
+    mkMenu('download', t('导出', 'Export'), [
       {
-        title: '导出为 PNG 图片',
+        title: t('导出为 PNG 图片', 'Export as PNG'),
         icon: 'image',
         onClick: () => void this.exportImage('png'),
       },
       {
-        title: '导出为 SVG 图片',
+        title: t('导出为 SVG 图片', 'Export as SVG'),
         icon: 'download',
         onClick: () => void this.exportImage('svg'),
       },
       {
-        title: '导出为 Markdown 大纲（.md）',
+        title: t('导出为 Markdown 大纲（.md）', 'Export as Markdown outline (.md)'),
         icon: 'file-text',
         separatorBefore: true,
         onClick: () => void this.plugin.exportExternal('markdown'),
       },
       {
-        title: '导出为 OPML（幕布 / MindNode 等）',
+        title: t('导出为 OPML（幕布 / MindNode 等）', 'Export as OPML (Mubu / MindNode etc.)'),
         icon: 'file-text',
         onClick: () => void this.plugin.exportExternal('opml'),
       },
       {
-        title: '导出为 FreeMind（.mm）',
+        title: t('导出为 FreeMind（.mm）', 'Export as FreeMind (.mm)'),
         icon: 'file-text',
         onClick: () => void this.plugin.exportExternal('freemind'),
       },
       {
-        title: '导出为 Mermaid mindmap（.mmd）',
+        title: t('导出为 Mermaid mindmap（.mmd）', 'Export as Mermaid mindmap (.mmd)'),
         icon: 'file-text',
         onClick: () => void this.plugin.exportExternal('mermaid'),
       },
     ]);
+
+    // 更多：显示网格背景 + 导入
+    const moreWrap = this.topbarEl.createDiv({ cls: 'om-more-group' });
+    this.moreBtn = moreWrap.createEl('button', {
+      cls: 'om-tbtn om-more-btn',
+      attr: {
+        type: 'button',
+        'aria-label': t('更多', 'More'),
+        title: t('更多', 'More'),
+        'aria-haspopup': 'menu',
+        'aria-expanded': 'false',
+      },
+    });
+    this.moreBtn.appendChild(icon('moreHorizontal'));
+    this.moreMenuEl = moreWrap.createDiv({
+      cls: 'om-more-menu',
+      attr: { role: 'menu' },
+    });
+    this.moreMenuEl.hide();
+    const mkMoreItem = (
+      iconName: Parameters<typeof icon>[0] | null,
+      label: string,
+    ): HTMLButtonElement => {
+      const b = this.moreMenuEl.createEl('button', {
+        cls: 'om-more-item',
+        attr: { type: 'button', role: 'menuitem' },
+      });
+      if (iconName) b.appendChild(icon(iconName));
+      b.createSpan({ cls: 'om-more-label', text: label });
+      return b;
+    };
+    this.moreGridBtn = mkMoreItem('grid', t('显示网格背景', 'Show grid background'));
+    this.moreGridBtn.classList.add('om-more-toggle');
+    this.moreGridBtn.setAttribute('role', 'menuitemcheckbox');
+    const checkEl = this.moreGridBtn.createSpan({ cls: 'om-more-check' });
+    checkEl.appendChild(icon('check'));
+    this.moreGridBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.toggleGridBackground();
+    });
+    this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
+    const importMd = mkMoreItem('fileText', t('从 Markdown 大纲导入', 'Import Markdown outline'));
+    importMd.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.closeMoreMenu();
+      this.plugin.pickImportFile('markdown');
+    });
+    const importOpml = mkMoreItem('fileText', 'OPML');
+    importOpml.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.closeMoreMenu();
+      this.plugin.pickImportFile('opml');
+    });
+    const importMm = mkMoreItem('fileText', t('从 FreeMind（.mm）导入', 'Import FreeMind (.mm)'));
+    importMm.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.closeMoreMenu();
+      this.plugin.pickImportFile('freemind');
+    });
+    this.moreBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (this.moreMenuEl.isShown()) this.closeMoreMenu();
+      else this.openMoreMenu();
+    });
 
     this.bodyEl = this.mainEl.createDiv({ cls: 'om-body' });
 
@@ -562,22 +652,22 @@ export class MindFileView extends FileView {
 
     // 画布右下角悬浮缩放条
     this.zoomDockEl = this.bodyEl.createDiv({ cls: 'om-zoom-dock' });
-    mk('zoomOut', '缩小 (Cmd/Ctrl+-)', () => this.zoomBy(1 / 1.2), this.zoomDockEl);
+    mk('zoomOut', t('缩小 (Cmd/Ctrl+-)', 'Zoom out (Cmd/Ctrl+-)'), () => this.zoomBy(1 / 1.2), this.zoomDockEl);
     this.zoomLabelEl = this.zoomDockEl.createEl('button', {
       cls: 'om-tbtn om-zoom-label',
-      attr: { type: 'button', title: '重置为 100%', 'aria-label': '缩放比例，点击重置为 100%' },
+      attr: { type: 'button', title: t('重置为 100%', 'Reset to 100%'), 'aria-label': t('缩放比例，点击重置为 100%', 'Zoom level, click to reset to 100%') },
     });
     this.zoomLabelEl.setText('100%');
     this.zoomLabelEl.addEventListener('click', () => this.resetZoom());
-    mk('zoomIn', '放大 (Cmd/Ctrl+=)', () => this.zoomBy(1.2), this.zoomDockEl);
-    mk('fit', '适配视图', () => this.fitView(), this.zoomDockEl);
+    mk('zoomIn', t('放大 (Cmd/Ctrl+=)', 'Zoom in (Cmd/Ctrl+=)'), () => this.zoomBy(1.2), this.zoomDockEl);
+    mk('fit', t('适配视图', 'Fit view'), () => this.fitView(), this.zoomDockEl);
     this.zoomDockEl.createDiv({ cls: 'om-dock-sep' });
 
     // 右下角缩放条里的快捷键入口：悬停向上展开两列键帽面板
     const helpWrap = this.zoomDockEl.createDiv({ cls: 'om-help' });
     const helpBtn = helpWrap.createEl('button', {
       cls: 'om-tbtn om-help-btn',
-      attr: { type: 'button', 'aria-label': '快捷键一览', 'aria-describedby': 'om-help-panel' },
+      attr: { type: 'button', 'aria-label': t('快捷键一览', 'Shortcuts'), 'aria-describedby': 'om-help-panel' },
     });
     helpBtn.appendChild(icon('keyboard'));
     const helpPanel = helpWrap.createDiv({
@@ -586,10 +676,10 @@ export class MindFileView extends FileView {
     });
     const helpCard = helpPanel.createDiv({ cls: 'om-help-card' });
     const helpHead = helpCard.createDiv({ cls: 'om-help-head' });
-    helpHead.createSpan({ cls: 'om-help-title', text: '快捷键' });
-    helpHead.createSpan({ cls: 'om-help-sub', text: '导图画布' });
+    helpHead.createSpan({ cls: 'om-help-title', text: t('快捷键', 'Shortcuts') });
+    helpHead.createSpan({ cls: 'om-help-sub', text: t('导图画布', 'Map canvas') });
     const helpGrid = helpCard.createDiv({ cls: 'om-help-grid' });
-    for (const row of HELP_ROWS) {
+    for (const row of helpRows()) {
       const r = helpGrid.createDiv({ cls: 'om-help-row' });
       r.createSpan({ cls: 'om-help-label', text: row.label });
       const keys = r.createSpan({ cls: 'om-keys' });
@@ -599,7 +689,7 @@ export class MindFileView extends FileView {
     // 结构 / 分支线选择浮层（由左栏结构图标展开，浮在图标右侧）
     this.structurePanelEl = structureWrap.createDiv({
       cls: 'om-structure-panel',
-      attr: { role: 'dialog', 'aria-label': '结构与分支线' },
+      attr: { role: 'dialog', 'aria-label': t('结构与分支线', 'Structure & branch line') },
     });
     this.structurePanelEl.hide();
     const mkSection = (title: string): HTMLElement => {
@@ -607,20 +697,20 @@ export class MindFileView extends FileView {
       sec.createDiv({ cls: 'om-structure-title', text: title });
       return sec;
     };
-    const layoutSec = mkSection('结构');
+    const layoutSec = mkSection(t('结构', 'Structure'));
     const layoutGrid = layoutSec.createDiv({ cls: 'om-structure-options' });
     for (const opt of LAYOUT_OPTIONS) {
       const b = layoutGrid.createEl('button', {
         cls: 'om-structure-option',
         attr: {
           type: 'button',
-          title: opt.label,
-          'aria-label': opt.label,
+          title: opt.getLabel(),
+          'aria-label': opt.getLabel(),
           'aria-pressed': 'false',
         },
       });
       b.appendChild(createStructurePreviewSvg(opt.kind));
-      b.createSpan({ cls: 'om-structure-label', text: opt.label });
+      b.createSpan({ cls: 'om-structure-label', text: opt.getLabel() });
       b.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -628,20 +718,20 @@ export class MindFileView extends FileView {
       });
       this.structureOptionBtns[opt.kind] = b;
     }
-    const edgeSec = mkSection('分支线');
+    const edgeSec = mkSection(t('分支线', 'Branch line'));
     const edgeGrid = edgeSec.createDiv({ cls: 'om-structure-options om-edge-options' });
     for (const opt of EDGE_OPTIONS) {
       const b = edgeGrid.createEl('button', {
         cls: 'om-edge-option',
         attr: {
           type: 'button',
-          title: opt.label,
-          'aria-label': opt.label,
+          title: opt.getLabel(),
+          'aria-label': opt.getLabel(),
           'aria-pressed': 'false',
         },
       });
       b.appendChild(createStructurePreviewSvg(opt.style));
-      b.createSpan({ cls: 'om-structure-label', text: opt.label });
+      b.createSpan({ cls: 'om-structure-label', text: opt.getLabel() });
       b.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -675,8 +765,8 @@ export class MindFileView extends FileView {
       text: 'A',
       attr: {
         type: 'button',
-        title: '文字样式',
-        'aria-label': '文字样式',
+        title: t('文字样式', 'Text style'),
+        'aria-label': t('文字样式', 'Text style'),
         'aria-expanded': 'false',
         'aria-pressed': 'false',
       },
@@ -686,20 +776,20 @@ export class MindFileView extends FileView {
       ev.stopPropagation();
       this.toggleStylePanel();
     });
-    this.dockStrikeBtn = mkDock('checkCircle', '划线 / 取消划线', () => this.dockToggleStrike());
-    this.dockAddChildBtn = mkDock('plus', '添加子节点', () => {
+    this.dockStrikeBtn = mkDock('checkCircle', t('划线 / 取消划线', 'Strikethrough / clear'), () => this.dockToggleStrike());
+    this.dockAddChildBtn = mkDock('plus', t('添加子节点', 'Add child'), () => {
       if (this.selectedId) this.addChildAction();
     });
-    this.dockAddSiblingBtn = mkDock('listPlus', '添加同级节点', () => {
+    this.dockAddSiblingBtn = mkDock('listPlus', t('添加同级节点', 'Add sibling'), () => {
       if (this.selectedId) this.addSiblingAction();
     });
-    this.dockIconBtn = mkDock('tag', '设置图标', () => this.openIconPicker());
-    this.dockMoreBtn = mkDock('moreHorizontal', '更多操作', (ev) => this.openDockMoreMenu(ev));
+    this.dockIconBtn = mkDock('tag', t('设置图标', 'Set icon'), () => this.openIconPicker());
+    this.dockMoreBtn = mkDock('moreHorizontal', t('更多操作', 'More actions'), (ev) => this.openDockMoreMenu(ev));
 
     // 文字样式二级浮层：B / I / U / 清除格式 + 5 色高亮
     this.stylePanelEl = this.bodyEl.createDiv({
       cls: 'om-style-panel',
-      attr: { role: 'dialog', 'aria-label': '文字样式' },
+      attr: { role: 'dialog', 'aria-label': t('文字样式', 'Text style') },
     });
     this.stylePanelEl.hide();
     const styleRow = this.stylePanelEl.createDiv({ cls: 'om-style-row' });
@@ -721,16 +811,16 @@ export class MindFileView extends FileView {
       return b;
     };
     this.dockStyleBtns = {
-      bold: mkStyleBtn('bold', '加粗', () => this.dockToggleStyle('bold')),
-      italic: mkStyleBtn('italic', '斜体', () => this.dockToggleStyle('italic')),
-      underline: mkStyleBtn('underline', '下划线', () => this.dockToggleStyle('underline')),
+      bold: mkStyleBtn('bold', t('加粗', 'Bold'), () => this.dockToggleStyle('bold')),
+      italic: mkStyleBtn('italic', t('斜体', 'Italic'), () => this.dockToggleStyle('italic')),
+      underline: mkStyleBtn('underline', t('下划线', 'Underline'), () => this.dockToggleStyle('underline')),
     };
     styleRow.createDiv({ cls: 'om-dock-sep' });
-    this.dockClearBtn = mkStyleBtn('eraser', '清除文字格式', () => this.dockClearFormat());
+    this.dockClearBtn = mkStyleBtn('eraser', t('清除文字格式', 'Clear formatting'), () => this.dockClearFormat());
     const swatchRow = this.stylePanelEl.createDiv({ cls: 'om-style-row om-style-swatches' });
     const highlightBtns = {} as Record<HighlightColor, HTMLButtonElement>;
     for (const color of HIGHLIGHT_COLORS) {
-      const label = `高亮：${HIGHLIGHT_LABELS[color]}`;
+      const label = t(`高亮：${HIGHLIGHT_LABELS[color]()}`, `Highlight: ${HIGHLIGHT_LABELS[color]()}`);
       const b = swatchRow.createEl('button', {
         cls: `om-dock-swatch om-sw-${color}`,
         attr: { type: 'button', 'aria-label': label, title: label, 'aria-pressed': 'false' },
@@ -747,10 +837,23 @@ export class MindFileView extends FileView {
     // 仅用于显示加载/解析错误；正常状态下隐藏
     this.hintEl = this.contentEl.createDiv({ cls: 'om-hint' });
 
+    this.renderedLang = activeLanguage();
+    this.applyGridBackground();
+    this.refreshMoreMenu();
     this.wireEvents();
   }
 
   private wireEvents(): void {
+    this.contentEl.addEventListener(
+      'pointerdown',
+      (e) => {
+        const tgt = e.target as HTMLElement;
+        if (this.moreMenuEl?.isShown() && !tgt.closest('.om-more-group')) {
+          this.closeMoreMenu();
+        }
+      },
+      true,
+    );
     this.mapAreaEl.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     this.mapAreaEl.addEventListener('pointermove', (e) => this.onPointerMove(e));
     this.mapAreaEl.addEventListener('pointerup', (e) => this.onPointerUp(e));
@@ -863,10 +966,59 @@ export class MindFileView extends FileView {
     });
   }
 
+  private openMoreMenu(): void {
+    this.moreMenuEl.show();
+    this.moreBtn.setAttribute('aria-expanded', 'true');
+    this.refreshMoreMenu();
+  }
+
+  private closeMoreMenu(): void {
+    if (!this.moreMenuEl) return;
+    this.moreMenuEl.hide();
+    this.moreBtn?.setAttribute('aria-expanded', 'false');
+  }
+
+  private refreshMoreMenu(): void {
+    if (!this.moreGridBtn) return;
+    const on = this.plugin.settings.gridBackground !== false;
+    this.moreGridBtn.classList.toggle('is-on', on);
+    this.moreGridBtn.setAttribute('aria-checked', on ? 'true' : 'false');
+    this.moreGridBtn.title = on ? t('隐藏网格背景', 'Hide grid background') : t('显示网格背景', 'Show grid background');
+  }
+
+  /** 切换画布点阵网格背景（与设置面板里的「显示网格背景」同步） */
+  toggleGridBackground(): void {
+    this.plugin.settings.gridBackground = this.plugin.settings.gridBackground === false;
+    void this.plugin.saveSettings();
+    this.applyGridBackground();
+    this.refreshMoreMenu();
+  }
+
+  private applyGridBackground(): void {
+    const on = this.plugin.settings.gridBackground !== false;
+    if (this.mapAreaEl) this.mapAreaEl.classList.toggle('is-grid-off', !on);
+  }
+
+  /** 设置变化（语言 / 网格背景）后刷新当前视图 */
+  refreshFromSettings(): void {
+    const lang = activeLanguage();
+    if (this.renderedLang && lang !== this.renderedLang && this.loadedOnce && !this.loadError) {
+      this.finishEdit?.(true);
+      this.editingId = null;
+      this.buildShell();
+      this.renderCurrent();
+      this.applyGridBackground();
+      this.renderedLang = lang;
+      return;
+    }
+    this.applyGridBackground();
+    this.refreshMoreMenu();
+  }
+
   private updateToolbar(): void {
     this.undoBtn.disabled = this.undoStack.length === 0;
     this.redoBtn.disabled = this.redoStack.length === 0;
-    this.modeBtn.setAttribute('aria-label', this.mode === 'map' ? '切换到大纲' : '切换到导图');
+    this.modeBtn.setAttribute('aria-label', this.mode === 'map' ? t('切换到大纲', 'Switch to outline') : t('切换到导图', 'Switch to map'));
     this.modeBtn.empty();
     this.modeBtn.appendChild(icon(this.mode === 'map' ? 'list' : 'map'));
     this.updateNodeDock();
@@ -1049,7 +1201,7 @@ export class MindFileView extends FileView {
     const menu = new Menu();
     menu.addItem((item) =>
       item
-        .setTitle('编辑文字')
+        .setTitle(t('编辑文字', 'Edit text'))
         .setIcon('pencil')
         .onClick(() => this.dockEdit()),
     );
@@ -1057,7 +1209,7 @@ export class MindFileView extends FileView {
     if (!multi && node.children.length > 0) {
       menu.addItem((item) =>
         item
-          .setTitle(node.collapsed ? '展开子节点' : '折叠子节点')
+          .setTitle(node.collapsed ? t('展开子节点', 'Expand children') : t('折叠子节点', 'Collapse children'))
           .setIcon(node.collapsed ? 'chevrons-down-up' : 'chevrons-up-down')
           .onClick(() => this.dockRun(() => this.collapseAction(primary))),
       );
@@ -1065,14 +1217,14 @@ export class MindFileView extends FileView {
     }
     menu.addItem((item) =>
       item
-        .setTitle('降级为子节点')
+        .setTitle(t('降级为子节点', 'Indent'))
         .setIcon('indent')
         .setDisabled(multi ? !anyNonRoot : !hasPrevSibling)
         .onClick(() => this.dockRun(() => this.indentAction())),
     );
     menu.addItem((item) =>
       item
-        .setTitle('提升一级')
+        .setTitle(t('提升一级', 'Outdent'))
         .setIcon('outdent')
         .setDisabled(multi ? !anyNonRoot : !grand)
         .onClick(() => this.dockRun(() => this.outdentAction())),
@@ -1080,7 +1232,7 @@ export class MindFileView extends FileView {
     menu.addSeparator();
     menu.addItem((item) =>
       item
-        .setTitle(multi ? `删除 ${ids.filter((id) => id !== this.doc.root.id).length} 个节点` : '删除节点')
+        .setTitle(multi ? t(`删除 ${ids.filter((id) => id !== this.doc.root.id).length} 个节点`, `Delete ${ids.filter((id) => id !== this.doc.root.id).length} nodes`) : t('删除节点', 'Delete node'))
         .setIcon('trash')
         .setDisabled(multi ? !anyNonRoot : isRoot)
         .onClick(() => this.dockRun(() => this.deleteAction())),
@@ -1609,8 +1761,8 @@ export class MindFileView extends FileView {
           cls: `om-ol-caret${f.collapsed ? ' is-collapsed' : ' is-expanded'}`,
           attr: {
             type: 'button',
-            'aria-label': f.collapsed ? '展开' : '折叠',
-            title: f.collapsed ? '展开' : '折叠',
+            'aria-label': f.collapsed ? t('展开', 'Expand') : t('折叠', 'Collapse'),
+            title: f.collapsed ? t('展开', 'Expand') : t('折叠', 'Collapse'),
           },
         });
         const g = createSvg('svg', {
@@ -1637,8 +1789,8 @@ export class MindFileView extends FileView {
         cls: `om-ol-bullet${f.collapsed ? ' is-collapsed' : ''}`,
         attr: {
           type: 'button',
-          title: f.collapsed ? '展开' : '点击：更多操作',
-          'aria-label': f.collapsed ? '展开' : '更多操作',
+          title: f.collapsed ? t('展开', 'Expand') : t('点击：更多操作', 'Click: more actions'),
+          'aria-label': f.collapsed ? t('展开', 'Expand') : t('更多操作', 'More actions'),
         },
       });
       bullet.createSpan({ cls: 'om-ol-bullet-dot' });
@@ -2351,7 +2503,7 @@ export class MindFileView extends FileView {
     if (!multi) {
       menu.addItem((item) =>
         item
-          .setTitle('重命名')
+          .setTitle(t('重命名', 'Rename'))
           .setIcon('pencil')
           .onClick(() => {
             if (this.mode === 'outline') this.focusOutlineNode(id, true);
@@ -2360,7 +2512,7 @@ export class MindFileView extends FileView {
       );
       menu.addItem((item) =>
         item
-          .setTitle('添加子节点')
+          .setTitle(t('添加子节点', 'Add child'))
           .setIcon('plus')
           .onClick(() => {
             this.setSelected(id);
@@ -2369,7 +2521,7 @@ export class MindFileView extends FileView {
       );
       menu.addItem((item) =>
         item
-          .setTitle('设置图标…')
+          .setTitle(t('设置图标…', 'Set icon…'))
           .setIcon('tag')
           .onClick(() => {
             this.setSelected(id);
@@ -2378,7 +2530,7 @@ export class MindFileView extends FileView {
       );
       menu.addItem((item) =>
         item
-          .setTitle('添加同级节点')
+          .setTitle(t('添加同级节点', 'Add sibling'))
           .setIcon('list-plus')
           .setDisabled(isRoot)
           .onClick(() => {
@@ -2391,7 +2543,7 @@ export class MindFileView extends FileView {
 
     menu.addItem((item) =>
       item
-        .setTitle(allDone ? '取消划线' : '划线')
+        .setTitle(allDone ? t('取消划线', 'Remove strikethrough') : t('划线', 'Strikethrough'))
         .setIcon('strikethrough')
         .onClick(() => this.toggleDoneAction(ids)),
     );
@@ -2399,7 +2551,7 @@ export class MindFileView extends FileView {
     if (!multi) {
       menu.addItem((item) =>
         item
-          .setTitle(node.collapsed ? '展开' : '收起')
+          .setTitle(node.collapsed ? t('展开', 'Expand') : t('收起', 'Collapse'))
           .setIcon(node.collapsed ? 'chevrons-down-up' : 'chevrons-up-down')
           .setDisabled(node.children.length === 0)
           .onClick(() => this.collapseAction(id)),
@@ -2409,14 +2561,14 @@ export class MindFileView extends FileView {
       const grand = parent ? findParent(this.doc.root, parent.id) : null;
       menu.addItem((item) =>
         item
-          .setTitle('升级一级')
+          .setTitle(t('升级一级', 'Outdent'))
           .setIcon('outdent')
           .setDisabled(!grand)
           .onClick(() => this.outdentAction()),
       );
       menu.addItem((item) =>
         item
-          .setTitle('降级为子节点')
+          .setTitle(t('降级为子节点', 'Indent'))
           .setIcon('indent')
           .onClick(() => this.indentAction()),
       );
@@ -2426,7 +2578,7 @@ export class MindFileView extends FileView {
     const deletable = ids.filter((n) => n !== this.doc.root.id);
     menu.addItem((item) =>
       item
-        .setTitle(multi ? `删除 ${deletable.length} 个节点` : '删除节点')
+        .setTitle(multi ? t(`删除 ${deletable.length} 个节点`, `Delete ${deletable.length} nodes`) : t('删除节点', 'Delete node'))
         .setIcon('trash')
         .setDisabled(deletable.length === 0)
         .onClick(() => this.deleteAction()),
@@ -2532,6 +2684,11 @@ export class MindFileView extends FileView {
     if (!this.mapAreaEl) return;
     if (e.isComposing) return;
     if (e.key === 'Escape') {
+      if (this.moreMenuEl?.isShown()) {
+        e.preventDefault();
+        this.closeMoreMenu();
+        return;
+      }
       if (this.isStylePanelOpen()) {
         e.preventDefault();
         this.closeStylePanel();
@@ -2552,6 +2709,11 @@ export class MindFileView extends FileView {
 
   private onMapKeydown(e: KeyboardEvent): void {
     if (this.editingId) return;
+    if (e.key === 'Escape' && this.moreMenuEl?.isShown()) {
+      e.preventDefault();
+      this.closeMoreMenu();
+      return;
+    }
     if (e.key === 'Escape' && this.isStructurePanelOpen()) {
       e.preventDefault();
       this.closeStructurePanel();
@@ -2887,7 +3049,7 @@ export class MindFileView extends FileView {
     this.renameChain = this.renameChain
       .then(() => this.performRootRename())
       .catch((e) => {
-        new Notice(`重命名文件失败：${e instanceof Error ? e.message : String(e)}`);
+        new Notice(t(`重命名文件失败：${e instanceof Error ? e.message : String(e)}`, `Rename failed: ${e instanceof Error ? e.message : String(e)}`));
       });
   }
 
@@ -2937,7 +3099,7 @@ export class MindFileView extends FileView {
       this.moveSavedZoom(oldPath, candidate);
       this.moveSavedMode(oldPath, candidate);
     } catch (e) {
-      new Notice(`重命名文件失败：${e instanceof Error ? e.message : String(e)}`);
+      new Notice(t(`重命名文件失败：${e instanceof Error ? e.message : String(e)}`, `Rename failed: ${e instanceof Error ? e.message : String(e)}`));
     }
   }
 
@@ -2974,7 +3136,7 @@ export class MindFileView extends FileView {
       this.lastSavedText = text;
     } catch (e) {
       this.dirty = true;
-      new Notice(`保存失败：${e instanceof Error ? e.message : String(e)}`);
+      new Notice(t(`保存失败：${e instanceof Error ? e.message : String(e)}`, `Save failed: ${e instanceof Error ? e.message : String(e)}`));
     } finally {
       this.writing = false;
     }
@@ -3059,7 +3221,7 @@ export class MindFileView extends FileView {
       this.ensureSelectionValid();
       this.renderCurrent();
     } catch (e) {
-      new Notice(`外部修改无法解析：${e instanceof Error ? e.message : String(e)}`);
+      new Notice(t(`外部修改无法解析：${e instanceof Error ? e.message : String(e)}`, `External change could not be parsed: ${e instanceof Error ? e.message : String(e)}`));
     }
   }
 
@@ -3100,7 +3262,7 @@ export class MindFileView extends FileView {
 
   async exportImage(kind: 'png' | 'svg'): Promise<void> {
     if (this.loadError || !this.loadedOnce) {
-      new Notice('没有可导出的导图');
+      new Notice(t('没有可导出的导图', 'Nothing to export'));
       return;
     }
     const base = (this.file?.basename ?? 'mindmap').replace(/\.mind$/i, '');
@@ -3114,14 +3276,14 @@ export class MindFileView extends FileView {
     try {
       if (kind === 'svg') {
         downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), `${base}.svg`);
-        new Notice('已导出 SVG');
+        new Notice(t('已导出 SVG', 'Exported SVG'));
       } else {
         const blob = await rasterizeSvgToPng(svg, width, height, theme.background, 2);
         downloadBlob(blob, `${base}.png`);
-        new Notice('已导出 PNG');
+        new Notice(t('已导出 PNG', 'Exported PNG'));
       }
     } catch (e) {
-      new Notice(`导出失败：${e instanceof Error ? e.message : String(e)}`);
+      new Notice(t(`导出失败：${e instanceof Error ? e.message : String(e)}`, `Export failed: ${e instanceof Error ? e.message : String(e)}`));
     }
   }
 

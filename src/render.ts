@@ -9,6 +9,7 @@ import {
   nodeIconSvgContent,
 } from './nodeIconData.ts';
 import { icon } from './icons.ts';
+import { t } from './i18n.ts';
 
 export const NODE_FONT_SIZE = 14;
 export const ROOT_FONT_SIZE = 15;
@@ -136,7 +137,7 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   if (p.italic) node.classList.add('is-italic');
   if (p.underline) node.classList.add('is-underline');
   if (p.highlight) span.classList.add(`om-hl-${p.highlight}`);
-  span.textContent = isEmpty ? '空白' : p.text;
+  span.textContent = isEmpty ? t('空白', 'Empty') : p.text;
   const reserve = hasIcon ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
   span.setCssStyles({ maxWidth: `${TEXT_MAX_WIDTH - reserve}px` });
   body.appendChild(span);
@@ -148,7 +149,7 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
     node.appendChild(forkHit);
     const toggle = createEl('button', {
       cls: 'om-collapse',
-      attr: { type: 'button', 'aria-label': p.collapsed ? '展开' : '折叠' },
+      attr: { type: 'button', 'aria-label': p.collapsed ? t('展开', 'Expand') : t('折叠', 'Collapse') },
     });
     if (p.collapsed) {
       // 收起态：节点本身也带标记，按钮常显（不依赖悬浮）
@@ -156,10 +157,10 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
       toggle.classList.add('is-collapsed');
       const n = p.hiddenCount ?? 0;
       toggle.textContent = String(n);
-      toggle.title = `展开（${n} 个下级）`;
+      toggle.title = t(`展开（${n} 个下级）`, `Expand (${n} hidden)`);
     } else {
       toggle.textContent = '\u2212';
-      toggle.title = '折叠';
+      toggle.title = t('折叠', 'Collapse');
     }
     node.appendChild(toggle);
   }
@@ -167,10 +168,10 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   // 聚焦节点右侧只留一个「＋」加子节点；收起「−」由分叉线悬浮触发（见 CSS）
   const add = createEl('button', {
     cls: 'om-quick om-quick-add',
-    attr: { type: 'button', 'aria-label': '添加子节点' },
+    attr: { type: 'button', 'aria-label': t('添加子节点', 'Add child') },
   });
   add.dataset.quick = 'child';
-  add.title = '添加子节点';
+  add.title = t('添加子节点', 'Add child');
   // 用 SVG 图标而不是文字「+」，保证在圆形按钮里水平垂直都严格居中
   add.appendChild(icon('plus', 'om-quick-ic'));
   node.appendChild(add);
@@ -608,7 +609,7 @@ export async function rasterizeSvgToPng(
       canvas.height = Math.max(1, Math.round(height * scale));
       const c = canvas.getContext('2d');
       if (!c) {
-        reject(new Error('无法创建画布'));
+        reject(new Error(t('无法创建画布', 'Could not create canvas')));
         return;
       }
       c.fillStyle = background;
@@ -616,10 +617,10 @@ export async function rasterizeSvgToPng(
       c.drawImage(img, 0, 0, canvas.width, canvas.height);
       canvas.toBlob((blob) => {
         if (blob) resolve(blob);
-        else reject(new Error('PNG 生成失败'));
+        else reject(new Error(t('PNG 生成失败', 'PNG generation failed')));
       }, 'image/png');
     };
-    img.onerror = () => reject(new Error('SVG 转图片失败'));
+    img.onerror = () => reject(new Error(t('SVG 转图片失败', 'SVG to image failed')));
     img.src = svgToDataUrl(svg);
   });
 }

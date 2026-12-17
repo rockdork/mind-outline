@@ -1,4 +1,6 @@
 // 节点图标数据与 SVG 生成（纯函数 + 标准 DOM，不依赖 Obsidian）。
+
+import { t } from './i18n';
 // 图标是独立字段 `icon`，不是 emoji 文本；导图 / 大纲 / 导出共用同一套 SVG。
 
 export const NODE_ICON_SIZE = 16;
@@ -42,16 +44,29 @@ const COLOR_ORDER = [
 ] as const;
 
 const COLOR_CN: Record<string, string> = {
-  red: '红色',
-  orange: '橙色',
-  yellow: '黄色',
-  green: '绿色',
-  teal: '青色',
-  blue: '蓝色',
-  purple: '紫色',
+  red: '红',
+  orange: '橙',
+  yellow: '黄',
+  green: '绿',
+  teal: '青',
+  blue: '蓝',
+  purple: '紫',
   magenta: '洋红',
   sky: '天蓝',
-  gray: '灰色',
+  gray: '灰',
+};
+
+const COLOR_EN: Record<string, string> = {
+  red: 'Red',
+  orange: 'Orange',
+  yellow: 'Yellow',
+  green: 'Green',
+  teal: 'Teal',
+  blue: 'Blue',
+  purple: 'Purple',
+  magenta: 'Magenta',
+  sky: 'Sky',
+  gray: 'Gray',
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -71,40 +86,40 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 function buildGroups(): NodeIconGroup[] {
   const priority: NodeIconOption[] = [
-    { id: 'priority-bang', label: '紧急', keywords: '优先级 紧急 ! priority' },
+    { id: 'priority-bang', label: t('紧急', 'Urgent'), keywords: '优先级 紧急 ! priority urgent' },
     ...Array.from({ length: 9 }, (_, i) => ({
       id: `priority-${i}`,
-      label: `优先级 ${i}`,
-      keywords: `优先级 数字 ${i} priority`,
+      label: t(`优先级 ${i}`, `Priority ${i}`),
+      keywords: `优先级 数字 ${i} priority number`,
     })),
   ];
 
-  const colors = (prefix: string, kind: string, kindCn: string): NodeIconOption[] =>
+  const colors = (prefix: string, kind: string, kindEn: string, kindCn: string): NodeIconOption[] =>
     COLOR_ORDER.map((c) => ({
       id: `${prefix}-${c}`,
-      label: `${COLOR_CN[c]}${kindCn}`,
-      keywords: `${kind} ${kindCn} ${c} ${COLOR_CN[c]}`,
+      label: t(`${COLOR_CN[c]}色${kindCn}`, `${COLOR_EN[c]} ${kindEn}`),
+      keywords: `${kind} ${kindCn} ${kindEn} ${c} ${COLOR_EN[c]}`,
     }));
 
   const progress: NodeIconOption[] = Array.from({ length: 11 }, (_, i) => ({
     id: `progress-${i}`,
-    label: `进度 ${i * 10}%`,
+    label: t(`进度 ${i * 10}%`, `Progress ${i * 10}%`),
     keywords: `进度 progress ${i * 10}%`,
   }));
 
   const months: NodeIconOption[] = MONTHS.map((m, i) => ({
     id: `month-${i + 1}`,
-    label: `${m} · ${i + 1}月`,
+    label: t(`${m} · ${i + 1}月`, `${m} · month ${i + 1}`),
     keywords: `月份 月 month ${m} ${i + 1}`,
   }));
 
   return [
-    { name: '优先级', items: priority },
-    { name: '标签', items: colors('tag', 'tag', '标签') },
-    { name: '进度', items: progress },
-    { name: '旗帜', items: colors('flag', 'flag', '旗帜') },
-    { name: '星标', items: colors('star', 'star', '星标') },
-    { name: '月份', items: months },
+    { name: t('优先级', 'Priority'), items: priority },
+    { name: t('标签', 'Tag'), items: colors('tag', 'tag', 'tag', '标签') },
+    { name: t('进度', 'Progress'), items: progress },
+    { name: t('旗帜', 'Flag'), items: colors('flag', 'flag', 'flag', '旗帜') },
+    { name: t('星标', 'Star'), items: colors('star', 'star', 'star', '星标') },
+    { name: t('月份', 'Month'), items: months },
   ];
 }
 

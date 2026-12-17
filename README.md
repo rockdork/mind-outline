@@ -118,7 +118,9 @@ Command palette → search "Mind Outline":
 | Outline view | Tab/Shift+Tab indent/outdent, Enter adds sibling (root falls back to child), arrow keys move between rows; collapsed rows show a haloed dot (click to expand); the caret triangle left of the dot shows only on row hover/focus; clickable bullet opens the node menu; indent guide lines align with ancestor dots; right-click shares the map menu; F2 select text, F3 strike, Ctrl/⌘+E icon, Alt+↑↓ move sibling |
 | Fit view | Bottom-right "fit" button or command |
 | Structure & branch lines | Structure icon in the top-left floating capsule opens a panel to the right: layouts Right / Left / Mind map (split) / Org chart (down), branch styles Elbow / Curve; saved in the `.mind` and mirrored by export |
-| Left floating capsule | Floats at top-left over the canvas, only non-redundant entries: view toggle, structure/branch, undo/redo, export; shortcut help lives in the bottom-right zoom bar |
+| Top-left capsule | Floats at the top-left of the canvas: view toggle and structure/branch only |
+| Top-right capsule | Floats at the top-right: undo, redo, export, more (show/hide grid background, import from Markdown / OPML / FreeMind); click outside or Esc to close |
+| Settings | Interface language (auto / 简体中文 / English), default folder (dropdown of vault folders), empty-file template, grid background (synced with the top-right menu), feedback |
 
 ## Known limitations
 
