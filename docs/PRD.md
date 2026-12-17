@@ -78,6 +78,7 @@
 - **渲染层**：`src/render.ts` 用标准 DOM/SVG，文本换行用离屏 canvas 测量；导出把布局结果拼成独立 SVG，再按需栅格化成 PNG。
 - **视图层**：`src/view.ts` 为 `FileView` 子类，管理 `doc`、撤销栈、选中、拖拽、缩放、防抖保存、外部重载、导出。
 - **布局算法测试点**：深度→x 递增、同级 y 不重叠、父子连线端点、折叠隐藏子树。
+- **样式隔离**：样式类名统一 `.om-` 前缀；只使用 Obsidian 主题变量，不覆盖全局类。
 - **工具链**：TypeScript 严格模式（`noUnusedLocals`/`noUnusedParameters`/`noImplicitReturns`）；esbuild 打包为单 `main.js`。
 - **验证**：`npm test` + `npm run build`（tsc + esbuild）；实机在隔离测试库 `.tmp/test-vault` + 独立 `--user-data-dir` 的 Obsidian 实例中验证，不碰用户知识库。
 
@@ -166,4 +167,5 @@
 - **v0.2.57** — README 支持中英双语：`README.md` 为英文（GitHub 默认展示），`README.zh.md` 为原中文说明，两份顶部互相链接。
 - **v0.2.58** — 按社区审核自动扫描清理：`minAppVersion` 提到 1.13.0（与声明式设置 / `loadLocalStorage` / `revealLeaf` 等实际用到的 API 对齐）；设置页改用 `getSettingDefinitions()` 声明式定义（1.13+ 可被设置搜索索引到，移除已弃用的 `display()` 与 h2 标题）；内联样式全部改用 `setCssProps`/`setCssStyles`，显隐改用 `hide()/show()/toggle()`；用 `createEl/createDiv/createSpan/createSvg` 替代 `document.createElement(NS)`；`workspace.activeLeaf` 改用事件参数与 `getMostRecentLeaf()`，`keyCode === 229` 只保留 `isComposing`；`:has()` 选择器改为兄弟选择器；搜索框去掉 `type="text"` 避开主题全局描边，去掉 `!important`；`loadLocalStorage` 返回值按 `unknown` 收窄，`loadData()` 按字段类型合并。
 - **v0.2.59** — 修复 0.2.58 打开 `.mind` 报「打开失败」：Obsidian 的 `createSvg` 把 `cls` 字符串整段传给 `classList.add()`，多类名（`om-ic om-quick-ic`）抛 `InvalidCharacterError`；`icon()` 改为传类名数组（`['om-ic', ...extra]`），其余 `createSvg` 调用只传单类名。两库实测 `写作主页.mind` / `我的主页.mind` 正常渲染。
+- **未发版**（2026-12-18）— 对齐统一规范：设置页文案压短；新增 GitHub 仓库入口与 GitHub Issues 问题反馈（移除腾讯表单）；PRD/README 补充设置、隐私说明与 CSS 前缀登记；修正 `nodeIconData.ts` 的 `./i18n.ts` 导入使 `npm run check` 通过。
 - **v0.3.0** — 界面整理：右上角新增悬浮胶囊（撤销 / 重做 / 导出 / 更多），「更多」菜单含显示网格背景开关与 Markdown / OPML / FreeMind 导入；左上胶囊精简为视图切换 + 结构/分支线；修复 Obsidian 全局 `button:not(.clickable-icon)` 灰底覆盖（按钮选择器提到 `.om-root button.om-tbtn:not(.clickable-icon)`）；空节点选中/悬浮加明显边框与底色；设置面板改为声明式定义：界面语言（自动/中文/EN）、新建文件夹下拉、空文件模板、显示网格背景、问题反馈（action）；新增轻量 i18n 模块支持中英双语，切换语言即时重绘已打开视图。

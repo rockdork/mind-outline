@@ -40,9 +40,9 @@ const IMPORT_LABELS: Record<ImportKind, () => string> = {
   freemind: () => t('FreeMind（.mm）', 'FreeMind (.mm)'),
 };
 
-/** 反馈表单（与 Grid Multitable 共用同一份腾讯文档收集表） */
-const FEEDBACK_FORM_URL =
-  'https://docs.qq.com/smartsheet/form/AdcPaBcltOKC%2Ft00i2h%2FvJ4raj?tab=t00i2h';
+/** 仓库与问题反馈（统一走 GitHub） */
+const REPO_URL = 'https://github.com/rockdork/mind-outline';
+const ISSUES_URL = `${REPO_URL}/issues`;
 
 export interface MindPluginSettings {
   /** 新建 .mind 文件时默认放在这个文件夹（空 = 库根目录） */
@@ -368,7 +368,7 @@ class MindSettingTab extends PluginSettingTab {
 
   /**
    * 声明式设置（Obsidian 1.13+）：可被设置面板的搜索索引到，值自动读写 plugin.settings。
-   * 语言 / 文件夹 / 开关加反馈入口，与 Grid Multitable 的设置面板保持一致。
+   * 结构：界面语言 → 默认文件夹 → 空文件模板 → 网格背景 → GitHub 仓库 → 问题反馈。
    */
   getSettingDefinitions(): SettingDefinitionItem[] {
     const currentFolder = (this.plugin.settings.newFileFolder || '').trim();
@@ -387,13 +387,17 @@ class MindSettingTab extends PluginSettingTab {
       zh: '简体中文',
       en: 'English',
     };
+    const openExternal = (url: string): void => {
+      try {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } catch {
+        new Notice(t('无法打开链接', 'Unable to open link'));
+      }
+    };
     return [
       {
         name: t('界面语言', 'Interface language'),
-        desc: t(
-          '默认跟随 Obsidian 语言：简体中文使用中文，其他语言一律使用英文；也可以手动指定。',
-          'Follows Obsidian language by default: Simplified Chinese uses Chinese; all other languages use English. You can also choose manually.',
-        ),
+        desc: t('默认跟随 Obsidian。', 'Follow Obsidian by default.'),
         control: {
           type: 'dropdown',
           key: 'language',
@@ -404,8 +408,8 @@ class MindSettingTab extends PluginSettingTab {
       {
         name: t('新建文件的默认文件夹', 'Default folder for new files'),
         desc: t(
-          '从库内已有文件夹中选择；选择「库根目录」表示直接放在库根目录。',
-          'Pick an existing vault folder; choose Vault root to put new files at the vault root.',
+          '从库内已有文件夹中选择；旧文件不会自动迁移。',
+          'Pick an existing vault folder; existing files are not moved.',
         ),
         control: {
           type: 'dropdown',
@@ -417,32 +421,31 @@ class MindSettingTab extends PluginSettingTab {
       {
         name: t('空文件自动套用默认模板', 'Apply default template to empty files'),
         desc: t(
-          '打开一个空的 .mind 文件时，直接显示「中心主题」根节点（首次编辑后才写入文件）。',
-          'When opening an empty .mind file, show the "Center topic" root node right away (written only after the first edit).',
+          '打开空 .mind 文件时直接显示「中心主题」根节点。',
+          'Show the "Center topic" root node when opening an empty .mind file.',
         ),
         control: { type: 'toggle', key: 'applyTemplateToBlank', defaultValue: true },
       },
       {
         name: t('显示网格背景', 'Show grid background'),
         desc: t(
-          '在画布上显示点阵网格。画布右上角的全局操作菜单里的开关和这里保持同步。',
-          'Show the dot grid on the canvas. The toggle in the top-right canvas menu stays in sync with this.',
+          '画布点阵网格，与右上菜单同步。',
+          'Dot grid on the canvas; synced with the top-right menu.',
         ),
         control: { type: 'toggle', key: 'gridBackground', defaultValue: true },
       },
       {
+        name: t('GitHub 仓库', 'GitHub repository'),
+        desc: t('查看源码与更新。', 'View the source and releases.'),
+        action: (): void => openExternal(REPO_URL),
+      },
+      {
         name: t('问题反馈', 'Feedback'),
         desc: t(
-          '遇到问题或有优化建议，可以提交反馈表单。',
-          'Found a bug or have a suggestion? Open the feedback form.',
+          '遇到问题或有建议，请在 GitHub 提交 Issue。',
+          'Found a bug or have a suggestion? Open an issue on GitHub.',
         ),
-        action: (): void => {
-          try {
-            window.open(FEEDBACK_FORM_URL, '_blank', 'noopener,noreferrer');
-          } catch {
-            new Notice(t('无法打开链接', 'Unable to open link'));
-          }
-        },
+        action: (): void => openExternal(ISSUES_URL),
       },
     ];
   }

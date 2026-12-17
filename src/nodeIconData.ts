@@ -1,6 +1,6 @@
 // 节点图标数据与 SVG 生成（纯函数 + 标准 DOM，不依赖 Obsidian）。
 
-import { t } from './i18n';
+import { t } from './i18n.ts';
 // 图标是独立字段 `icon`，不是 emoji 文本；导图 / 大纲 / 导出共用同一套 SVG。
 
 export const NODE_ICON_SIZE = 16;

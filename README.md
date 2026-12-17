@@ -120,7 +120,24 @@ Command palette → search "Mind Outline":
 | Structure & branch lines | Structure icon in the top-left floating capsule opens a panel to the right: layouts Right / Left / Mind map (split) / Org chart (down), branch styles Elbow / Curve; saved in the `.mind` and mirrored by export |
 | Top-left capsule | Floats at the top-left of the canvas: view toggle and structure/branch only |
 | Top-right capsule | Floats at the top-right: undo, redo, export, more (show/hide grid background, import from Markdown / OPML / FreeMind); click outside or Esc to close |
-| Settings | Interface language (auto / 简体中文 / English), default folder (dropdown of vault folders), empty-file template, grid background (synced with the top-right menu), feedback |
+| Settings | See [Settings](#settings) |
+
+## Settings
+
+| Setting | Description |
+|---|---|
+| Interface language | `Auto` (follows Obsidian), `简体中文`, `English`; applies immediately |
+| Default folder for new files | Pick an existing vault folder (including Vault root); existing files are not moved |
+| Apply default template to empty files | Show the "Center topic" root node when opening an empty `.mind` file |
+| Show grid background | Dot grid on the canvas; synced with the top-right menu |
+| GitHub repository | Opens the source repository |
+| Feedback | Opens GitHub Issues |
+
+## Data & privacy
+
+- `.mind` files and settings stay in your local vault. The plugin has no telemetry, accounts, uploads, or remote sync.
+- External links open only when you click **GitHub repository** or **Feedback**; they use `noopener,noreferrer`.
+- Import reads only the file you choose; export writes the files you choose or your Downloads folder through Obsidian/the system.
 
 ## Known limitations
 
