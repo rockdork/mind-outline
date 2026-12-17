@@ -60,8 +60,10 @@ export const MIND_ICON_SVG =
   '</svg>';
 
 export function icon(name: IconName, extraClass?: string): SVGSVGElement {
+  // createSvg 的 cls 走 classList.add(token)，字符串里带空格会抛 InvalidCharacterError，必须传数组
+  const classes = ['om-ic', ...(extraClass ? extraClass.split(' ').filter(Boolean) : [])];
   const svg = createSvg('svg', {
-    cls: extraClass ? `om-ic ${extraClass}` : 'om-ic',
+    cls: classes,
     attr: {
       viewBox: '0 0 24 24',
       fill: 'none',
