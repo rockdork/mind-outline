@@ -10,10 +10,12 @@
 > | 新建项目 / 接入新仓 / 换机器 | `AGENTS.md` §九 |
 > | 拿不准某个做法是否被禁止 | `AGENTS.md` |
 > | 跨产品规划 / 动到别处 | `docs/` |
+> | 做插件 / 插件命名·版本·发版 / 插件通用规范 | `docs/plugin-standard.md` |
 
 # AGENTS.md · mind-outline（Mind Outline）
 
 > Obsidian 思维导图插件（幕布式：大纲 ↔ 导图双向）。产品规格见 [docs/PRD.md](docs/PRD.md)，怎么用见 [README.md](README.md)。
+> 通用插件规则见 `~/Projects/docs/plugin-standard.md`，本文件只写本仓专属约束。
 
 ## 约束
 
@@ -23,6 +25,5 @@
 - **数据安全优先**：写盘 250~300ms 防抖 + 原子整体重写；解析失败显示错误页、**不改动原文件**；导出/外部修改不得覆盖本地未保存改动。
 - **产物三件套**：改完必须 `npm test && npm run build`，并把 `main.js`、`manifest.json`、`styles.css` 装进目标库插件目录。🚫 不得只拷 `main.js`。
 - **验证用隔离测试库**：实机验证用仓内 `.tmp/test-vault` + 独立 `--user-data-dir` 的 Obsidian 实例，🚫 不得把开发版装进用户的 `知识仓库` / `写作仓库`，不得 kill 用户正在运行的 Obsidian。
-- **运行时零第三方依赖**：不引入导图内核库（如 simple-mind-map）或 UI 框架；渲染与布局自研。
+- **渲染自研**：不引入导图内核库（如 simple-mind-map）或 UI 框架。
 - **工具链**：TypeScript 严格模式（`noUnusedLocals` / `noUnusedParameters` 开启）；esbuild 打包。
-- 临时文件放仓根 `.tmp/`，用完即删。
