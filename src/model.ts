@@ -245,6 +245,47 @@ export function flattenAll(doc: MindDoc): FlatNode[] {
   return out;
 }
 
+/** 按出现顺序返回文字包含关键字的节点 id（大小写不敏感；空关键字返回空） */
+export function searchNodes(doc: MindDoc, query: string): string[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  return flattenAll(doc)
+    .filter((f) => f.text.toLowerCase().includes(q))
+    .map((f) => f.id);
+}
+
+/** 从根到目标节点父级的祖先 id（不含目标本身），按从根往下顺序 */
+export function ancestorIds(root: MindNode, id: string): string[] {
+  const path: string[] = [];
+  const walk = (node: MindNode): boolean => {
+    if (node.id === id) return true;
+    for (const c of node.children) {
+      if (walk(c)) {
+        path.push(node.id);
+        return true;
+      }
+    }
+    return false;
+  };
+  walk(root);
+  return path.reverse();
+}
+
+/** 展开到目标节点：把它所有已折叠的祖先展开；无需改动或找不到节点时返回原文档 */
+export function expandToNode(doc: MindDoc, id: string): MindDoc {
+  if (!findNode(doc.root, id)) return doc;
+  const collapsed = ancestorIds(doc.root, id).filter(
+    (a) => findNode(doc.root, a)?.collapsed === true,
+  );
+  if (collapsed.length === 0) return doc;
+  const next = cloneDoc(doc);
+  for (const a of collapsed) {
+    const node = findNode(next.root, a);
+    if (node) delete node.collapsed;
+  }
+  return next;
+}
+
 // ---------------------------------------------------------------------------
 // 变更（不可变）
 // ---------------------------------------------------------------------------

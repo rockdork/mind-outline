@@ -28,6 +28,9 @@ import {
   flattenVisible,
   flattenAll,
   subtreeIds,
+  searchNodes,
+  ancestorIds,
+  expandToNode,
   layoutRightward,
   layoutLeftward,
   layoutMindMap,
@@ -327,6 +330,38 @@ test('subtreeIds 收集整棵子树', () => {
   const { doc, a, a1, a2 } = seed();
   const ids = subtreeIds(findNode(doc.root, a)!);
   assert.ok(ids.has(a) && ids.has(a1) && ids.has(a2));
+});
+
+test('searchNodes 按出现顺序返回命中，大小写不敏感，空关键字无结果', () => {
+  let doc = createDoc('Project');
+  const x = addChild(doc, doc.root.id, 'Alpha');
+  doc = x.doc;
+  const y = addChild(doc, doc.root.id, 'beta');
+  doc = y.doc;
+  const z = addChild(doc, x.nodeId, 'gamma ALPHA');
+  doc = z.doc;
+  assert.deepEqual(searchNodes(doc, 'alp'), [x.nodeId, z.nodeId]);
+  assert.deepEqual(searchNodes(doc, 'BETA'), [y.nodeId]);
+  assert.deepEqual(searchNodes(doc, '   '), []);
+});
+
+test('ancestorIds 从根往下列出祖先，expandToNode 只展开折叠的祖先', () => {
+  const { doc, a, a2 } = seed();
+  assert.deepEqual(ancestorIds(doc.root, a2), [doc.root.id, a]);
+  assert.deepEqual(ancestorIds(doc.root, doc.root.id), []);
+  // 折叠根 → a1 不可见；展开到 a1 只动根，不动 a
+  let folded = toggleCollapse(doc, doc.root.id);
+  folded = toggleCollapse(folded, a);
+  const expanded = expandToNode(folded, a2);
+  assert.equal(findNode(expanded.root, doc.root.id)!.collapsed, undefined);
+  assert.equal(findNode(expanded.root, a)!.collapsed, true);
+  assert.ok(flattenVisible(expanded).some((n) => n.id === a));
+  assert.ok(!flattenVisible(expanded).some((n) => n.id === a2));
+  const full = expandToNode(expanded, a2);
+  assert.ok(flattenVisible(full).some((n) => n.id === a2));
+  // 已可见 / 不存在的节点返回原文档
+  assert.equal(expandToNode(full, a2), full);
+  assert.equal(expandToNode(full, 'nope'), full);
 });
 
 test('布局：深度决定 x 递增，父子各成一条边', () => {

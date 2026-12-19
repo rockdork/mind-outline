@@ -1,4 +1,4 @@
-import { FileView, Menu, Notice, TFile, WorkspaceLeaf } from 'obsidian';
+import { FileView, Menu, Notice, Scope, TFile, WorkspaceLeaf } from 'obsidian';
 import type MindPlugin from './main';
 import type {
   EdgeStyle,
@@ -17,9 +17,11 @@ import {
   addChild,
   addSibling,
   addSiblingBefore,
+  ancestorIds,
   clearTextFormat,
   cloneDoc,
   createDoc,
+  expandToNode,
   findNode,
   findParent,
   flattenAll,
@@ -33,6 +35,7 @@ import {
   parseMind,
   removeNode,
   removeNodes,
+  searchNodes,
   serializeMind,
   setCollapsed,
   setDocLayout,
@@ -114,6 +117,8 @@ function helpRows(): HelpRow[] {
     { label: t('平移画布', 'Pan canvas'), keys: [t('滚轮', 'Wheel')] },
     { label: t('缩放画布', 'Zoom canvas'), keys: ['Ctrl/⌘', t('滚轮', 'Wheel')] },
     { label: t('适配视图', 'Fit view'), keys: ['Ctrl/⌘', '0'] },
+    { label: t('查找节点', 'Find nodes'), keys: ['Ctrl/⌘', 'F'] },
+    { label: t('聚焦 / 退出聚焦分支', 'Focus / unfocus branch'), keys: ['F4'] },
   ];
 }
 
@@ -213,7 +218,24 @@ export class MindFileView extends FileView {
   private moreMenuEl!: HTMLElement;
   private moreGridBtn!: HTMLButtonElement;
   private moreBtn!: HTMLButtonElement;
+  private focusBtn!: HTMLButtonElement;
   private renderedLang = '';
+
+  /** 查找条：命中节点高亮、其余变暗；Enter / Shift+Enter 逐个跳转 */
+  private findEl: HTMLElement | null = null;
+  private findInputEl: HTMLInputElement | null = null;
+  private findCountEl: HTMLElement | null = null;
+  private findPrevBtn: HTMLButtonElement | null = null;
+  private findNextBtn: HTMLButtonElement | null = null;
+  private findHits: string[] = [];
+  private findIndex = -1;
+  /** 画布激活时接管 ⌘/Ctrl+F（压过 Obsidian 的「搜索当前文件」） */
+  private findScope: Scope | null = null;
+  /** 聚焦分支：只亮这个节点的子树，祖先半透明、其余淡化 */
+  private focusId: string | null = null;
+  /** 文字样式是否应用到选中节点的整个分支（含所有下级） */
+  private branchScope = false;
+  private branchScopeBtn!: HTMLButtonElement;
 
   constructor(leaf: WorkspaceLeaf, plugin: MindPlugin) {
     super(leaf);
@@ -222,6 +244,7 @@ export class MindFileView extends FileView {
 
     this.registerEvent(
       this.app.workspace.on('active-leaf-change', (leaf) => {
+        this.syncFindScope(leaf ? leaf.view === this : undefined);
         if (!leaf || leaf.view !== this) return;
         if (this.mode !== 'map' || this.editingId) return;
         const ae = document.activeElement;
@@ -230,6 +253,29 @@ export class MindFileView extends FileView {
         }
       }),
     );
+  }
+
+  private popFindScope(): void {
+    if (!this.findScope) return;
+    this.app.keymap.popScope(this.findScope);
+    this.findScope = null;
+  }
+
+  /** 画布是当前标签页时接管 ⌘/Ctrl+F；离开标签页即让出 */
+  private syncFindScope(active?: boolean): void {
+    const isActive = active ?? this.isActiveView();
+    if (isActive && !this.findScope && this.findEl) {
+      const scope = new Scope(this.app.scope);
+      scope.register(['Mod'], 'f', (evt) => {
+        evt.preventDefault();
+        this.openFind();
+        return false;
+      });
+      this.app.keymap.pushScope(scope);
+      this.findScope = scope;
+    } else if (!isActive && this.findScope) {
+      this.popFindScope();
+    }
   }
 
   /** 当前视图是否就是工作区里激活的叶子（不直接读已弃用的 workspace.activeLeaf） */
@@ -320,6 +366,7 @@ export class MindFileView extends FileView {
 
   async onClose(): Promise<void> {
     if (this.finishEdit) this.finishEdit(true);
+    this.popFindScope();
     await this.settlePendingRename();
     await this.flushSave();
     this.persistZoomNow();
@@ -345,6 +392,10 @@ export class MindFileView extends FileView {
     this.clearZoomSaveTimer();
     this.loadSeq += 1;
     this.clearRenameTimer();
+    this.popFindScope();
+    this.findHits = [];
+    this.findIndex = -1;
+    this.focusId = null;
     if (this.saveTimer) {
       window.clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -396,8 +447,11 @@ export class MindFileView extends FileView {
     this.sizes.clear();
     this.layout = null;
     this.pendingAnchorId = null;
+    this.focusId = null;
+    this.branchScope = false;
 
     this.buildShell();
+    this.syncFindScope();
 
     let text = '';
     try {
@@ -503,6 +557,58 @@ export class MindFileView extends FileView {
     this.topbarEl = this.mainEl.createDiv({ cls: 'om-topbar' });
     this.undoBtn = mk('undo', t('撤销 (Cmd/Ctrl+Z)', 'Undo (Cmd/Ctrl+Z)'), () => this.undo(), this.topbarEl);
     this.redoBtn = mk('redo', t('重做 (Cmd/Ctrl+Shift+Z)', 'Redo (Cmd/Ctrl+Shift+Z)'), () => this.redo(), this.topbarEl);
+    this.topbarEl.createDiv({ cls: 'om-sep' });
+    this.focusBtn = mk(
+      'crosshair',
+      t('聚焦分支 (F4)', 'Focus branch (F4)'),
+      () => this.toggleFocus(),
+      this.topbarEl,
+    );
+    this.focusBtn.classList.add('om-focus-btn');
+    this.focusBtn.setAttribute('aria-pressed', 'false');
+
+    // 查找条：浮在画布顶部居中；命中节点高亮，其余变暗
+    this.findEl = this.mainEl.createDiv({ cls: 'om-find', attr: { role: 'search' } });
+    this.findEl.hide();
+    this.findEl.appendChild(icon('search', 'om-find-ic'));
+    this.findInputEl = this.findEl.createEl('input', {
+      cls: 'om-find-input',
+      attr: {
+        type: 'text',
+        placeholder: t('查找节点', 'Find nodes'),
+        'aria-label': t('查找节点', 'Find nodes'),
+        spellcheck: 'false',
+      },
+    });
+    this.findInputEl.addEventListener('input', () => this.runFind());
+    this.findInputEl.addEventListener('keydown', (e) => this.onFindKeydown(e));
+    this.findCountEl = this.findEl.createSpan({ cls: 'om-find-count' });
+    const mkFindNav = (name: Parameters<typeof icon>[0], label: string, onClick: () => void): HTMLButtonElement => {
+      const b = this.findEl!.createEl('button', {
+        cls: 'om-tbtn om-find-btn',
+        attr: { type: 'button', 'aria-label': label, title: label },
+      });
+      b.appendChild(icon(name));
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        onClick();
+      });
+      return b;
+    };
+    this.findPrevBtn = mkFindNav('chevronUp', t('上一个 (Shift+Enter)', 'Previous (Shift+Enter)'), () =>
+      this.goToFindHit(this.findIndex - 1, true),
+    );
+    this.findNextBtn = mkFindNav('chevronDown', t('下一个 (Enter)', 'Next (Enter)'), () =>
+      this.goToFindHit(this.findIndex + 1, true),
+    );
+    this.findEl.createEl('button', {
+      cls: 'om-tbtn om-find-btn',
+      attr: { type: 'button', 'aria-label': t('关闭 (Esc)', 'Close (Esc)'), title: t('关闭 (Esc)', 'Close (Esc)') },
+    }).addEventListener('click', (ev) => {
+      ev.preventDefault();
+      this.closeFind();
+    });
+    this.findEl.querySelector('.om-find-btn:last-child')!.appendChild(icon('x'));
 
     const mkMenu = (
       name: Parameters<typeof icon>[0],
@@ -817,6 +923,24 @@ export class MindFileView extends FileView {
     };
     styleRow.createDiv({ cls: 'om-dock-sep' });
     this.dockClearBtn = mkStyleBtn('eraser', t('清除文字格式', 'Clear formatting'), () => this.dockClearFormat());
+    styleRow.createDiv({ cls: 'om-dock-sep' });
+    // 样式作用范围：只给选中节点 / 给选中节点的整个分支（含所有下级）
+    this.branchScopeBtn = styleRow.createEl('button', {
+      cls: 'om-dock-btn om-style-btn om-branch-scope-btn',
+      attr: {
+        type: 'button',
+        title: t('应用到整个分支', 'Apply to whole branch'),
+        'aria-label': t('应用到整个分支', 'Apply to whole branch'),
+        'aria-pressed': 'false',
+      },
+    });
+    this.branchScopeBtn.appendChild(icon('gitBranch'));
+    this.branchScopeBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.branchScope = !this.branchScope;
+      this.updateNodeDock();
+    });
     const swatchRow = this.stylePanelEl.createDiv({ cls: 'om-style-row om-style-swatches' });
     const highlightBtns = {} as Record<HighlightColor, HTMLButtonElement>;
     for (const color of HIGHLIGHT_COLORS) {
@@ -1021,6 +1145,9 @@ export class MindFileView extends FileView {
     this.modeBtn.setAttribute('aria-label', this.mode === 'map' ? t('切换到大纲', 'Switch to outline') : t('切换到导图', 'Switch to map'));
     this.modeBtn.empty();
     this.modeBtn.appendChild(icon(this.mode === 'map' ? 'list' : 'map'));
+    this.focusBtn.classList.toggle('is-active', !!this.focusId);
+    this.focusBtn.setAttribute('aria-pressed', this.focusId ? 'true' : 'false');
+    this.focusBtn.title = this.focusId ? t('退出聚焦 (F4)', 'Unfocus branch (F4)') : t('聚焦分支 (F4)', 'Focus branch (F4)');
     this.updateNodeDock();
     this.updateStructurePanel();
   }
@@ -1129,6 +1256,9 @@ export class MindFileView extends FileView {
     this.dockAddChildBtn.disabled = !sel;
     this.dockAddSiblingBtn.disabled = !sel || isRoot;
     this.dockMoreBtn.disabled = !sel;
+    this.branchScopeBtn.classList.toggle('is-active', this.branchScope);
+    this.branchScopeBtn.setAttribute('aria-pressed', this.branchScope ? 'true' : 'false');
+    this.branchScopeBtn.disabled = !sel || !nodes.some((n) => n.children.length > 0);
     this.dockStyleToggleBtn.classList.toggle('is-active', this.isStylePanelOpen());
     this.dockStyleToggleBtn.setAttribute('aria-pressed', this.isStylePanelOpen() ? 'true' : 'false');
     if (!sel) this.closeStylePanel();
@@ -1255,9 +1385,9 @@ export class MindFileView extends FileView {
   }
 
   private dockToggleStyle(key: TextStyleKey): void {
-    const ids = this.selectionIds();
-    if (ids.length === 0) return;
-    const next = toggleTextStyle(this.doc, ids, key);
+    if (this.selectionIds().length === 0) return;
+    // 作用范围内全开则全关，否则全开（选中已开而下级未开时，第一次点把整支补齐）
+    const next = toggleTextStyle(this.doc, this.styleTargetIds(), key);
     if (next !== this.doc) this.commit(next);
     this.restoreDockFocus();
   }
@@ -1265,7 +1395,9 @@ export class MindFileView extends FileView {
   private dockToggleStrike(): void {
     const ids = this.selectionIds();
     if (ids.length === 0) return;
-    this.toggleDoneAction(ids);
+    const allDone = ids.every((id) => findNode(this.doc.root, id)?.done === true);
+    const next = setDone(this.doc, this.styleTargetIds(), !allDone);
+    if (next !== this.doc) this.commit(next);
     this.restoreDockFocus();
   }
 
@@ -1275,15 +1407,15 @@ export class MindFileView extends FileView {
     const allSame =
       ids.length > 0 &&
       ids.every((id) => findNode(this.doc.root, id)?.highlight === color);
-    const next = setHighlight(this.doc, ids, allSame ? null : color);
+    const next = setHighlight(this.doc, this.styleTargetIds(), allSame ? null : color);
     if (next !== this.doc) this.commit(next);
     this.restoreDockFocus();
   }
 
   private dockClearFormat(): void {
-    const ids = this.selectionIds();
-    if (ids.length === 0) return;
-    const next = clearTextFormat(this.doc, ids);
+    const targets = this.styleTargetIds();
+    if (targets.length === 0) return;
+    const next = clearTextFormat(this.doc, targets);
     if (next !== this.doc) this.commit(next);
     this.restoreDockFocus();
   }
@@ -1300,6 +1432,211 @@ export class MindFileView extends FileView {
   private selectionIds(): string[] {
     const order = flattenAll(this.doc).map((f) => f.id);
     return order.filter((id) => this.selectedIds.has(id));
+  }
+
+  /** 样式作用目标：选中节点；开启「应用到整个分支」时连同各自全部下级 */
+  private styleTargetIds(): string[] {
+    const base = this.selectionIds();
+    if (!this.branchScope) return base;
+    const wanted = new Set<string>();
+    for (const id of base) {
+      const n = findNode(this.doc.root, id);
+      if (n) for (const s of subtreeIds(n)) wanted.add(s);
+    }
+    return flattenAll(this.doc)
+      .map((f) => f.id)
+      .filter((id) => wanted.has(id));
+  }
+
+  // -------------------------------------------------------------------------
+  // 查找节点
+  // -------------------------------------------------------------------------
+
+  private openFind(): void {
+    if (!this.findEl || !this.findInputEl || this.loadError || !this.loadedOnce) return;
+    if (this.editingId && this.finishEdit) this.finishEdit(true);
+    this.findEl.show();
+    this.findInputEl.focus();
+    this.findInputEl.select();
+    this.runFind();
+  }
+
+  private closeFind(): void {
+    if (!this.findEl) return;
+    this.findEl.hide();
+    this.findHits = [];
+    this.findIndex = -1;
+    this.applyHighlightState();
+    if (this.mode === 'map') this.mapAreaEl.focus();
+    else if (this.selectedId) this.focusOutlineNode(this.selectedId);
+  }
+
+  private isFindOpen(): boolean {
+    return !!this.findEl && this.findEl.isShown();
+  }
+
+  /** 输入变化：重算命中；不改动折叠状态，只把第一个命中设为选中 */
+  private runFind(): void {
+    const query = this.findInputEl?.value ?? '';
+    this.findHits = searchNodes(this.doc, query);
+    if (this.findHits.length === 0) {
+      this.findIndex = -1;
+    } else {
+      const current = this.selectedId && this.findHits.includes(this.selectedId)
+        ? this.findHits.indexOf(this.selectedId)
+        : 0;
+      this.findIndex = current;
+    }
+    this.applyHighlightState();
+    this.updateFindCount();
+    if (this.findIndex >= 0) this.setSelected(this.findHits[this.findIndex]);
+  }
+
+  /** 跳到第 index 个命中（循环）；expand=true 时自动展开它被折叠的祖先 */
+  private goToFindHit(index: number, expand: boolean): void {
+    const n = this.findHits.length;
+    if (n === 0) return;
+    this.findIndex = ((index % n) + n) % n;
+    const id = this.findHits[this.findIndex];
+    if (expand && !flattenVisible(this.doc).some((f) => f.id === id)) {
+      const next = expandToNode(this.doc, id);
+      if (next !== this.doc) this.commit(next);
+    }
+    this.setSelected(id);
+    this.applyHighlightState();
+    this.ensureVisible(id);
+    this.updateFindCount();
+  }
+
+  private updateFindCount(): void {
+    if (!this.findCountEl) return;
+    const n = this.findHits.length;
+    this.findCountEl.setText(
+      n === 0 ? (this.findInputEl?.value ? t('无结果', 'No results') : '') : `${this.findIndex + 1} / ${n}`,
+    );
+    if (this.findPrevBtn) this.findPrevBtn.disabled = n === 0;
+    if (this.findNextBtn) this.findNextBtn.disabled = n === 0;
+  }
+
+  private onFindKeydown(e: KeyboardEvent): void {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      this.goToFindHit(this.findIndex + (e.shiftKey ? -1 : 1), true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeFind();
+    } else {
+      // 查找框内的按键（Tab / 字符 / 方向键）不触发画布快捷键
+      e.stopPropagation();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 聚焦分支
+  // -------------------------------------------------------------------------
+
+  /** 开关聚焦：已聚焦则退出；否则聚焦到 id（缺省为当前选中节点） */
+  private toggleFocus(id: string | null = null): void {
+    if (this.loadError || !this.loadedOnce) return;
+    if (this.focusId && (id === null || id === this.focusId)) {
+      this.exitFocus();
+      return;
+    }
+    const target = id ?? this.selectedId ?? this.doc.root.id;
+    if (!target || target === this.doc.root.id || !findNode(this.doc.root, target)) {
+      new Notice(t('根节点就是整张图，请先选中一个分支', 'The root is the whole map; select a branch first'));
+      return;
+    }
+    this.focusId = target;
+    this.setSelected(target);
+    this.applyHighlightState();
+    this.fitToBranch(target);
+    this.updateToolbar();
+  }
+
+  private exitFocus(): void {
+    if (!this.focusId) return;
+    this.focusId = null;
+    this.applyHighlightState();
+    this.updateToolbar();
+  }
+
+  /** 聚焦状态下切到同一父节点的上一个 / 下一个分支 */
+  private switchFocusBranch(delta: -1 | 1): void {
+    if (!this.focusId) return;
+    const parent = findParent(this.doc.root, this.focusId);
+    if (!parent) return;
+    const idx = parent.children.findIndex((c) => c.id === this.focusId);
+    if (idx < 0) return;
+    const next = parent.children[(idx + delta + parent.children.length) % parent.children.length];
+    this.focusId = next.id;
+    this.setSelected(next.id);
+    this.applyHighlightState();
+    this.fitToBranch(next.id);
+  }
+
+  /** 把某个节点的可见子树适配到窗口（不放大超过 1.2×） */
+  private fitToBranch(id: string): void {
+    if (!this.layout || this.mode !== 'map') return;
+    const branch = findNode(this.doc.root, id);
+    if (!branch) return;
+    const ids = subtreeIds(branch);
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const bid of ids) {
+      const b = this.layout.boxes.get(bid);
+      if (!b) continue;
+      left = Math.min(left, b.x);
+      top = Math.min(top, b.y);
+      right = Math.max(right, b.x + b.width);
+      bottom = Math.max(bottom, b.y + b.height);
+    }
+    if (!Number.isFinite(left)) return;
+    const area = this.mapAreaEl.getBoundingClientRect();
+    if (area.width === 0) return;
+    const padLeft = 70;
+    const pad = 40;
+    const w = Math.max(1, right - left);
+    const h = Math.max(1, bottom - top);
+    const scale = Math.max(0.15, Math.min(1.2, (area.width - padLeft - pad) / w, (area.height - pad * 2) / h));
+    this.scale = scale;
+    this.tx = padLeft + (area.width - padLeft - pad - w * scale) / 2 - left * scale;
+    this.ty = (area.height - h * scale) / 2 - top * scale;
+    this.zoomTouched = true;
+    this.schedulePersistZoom();
+    this.applyTransform();
+  }
+
+  /** 把查找命中与聚焦分支的淡化状态同步到当前视图（导图或大纲） */
+  private applyHighlightState(): void {
+    const searching = this.isFindOpen() && this.findHits.length > 0;
+    const hits = new Set(searching ? this.findHits : []);
+    const focusNode = this.focusId ? findNode(this.doc.root, this.focusId) : null;
+    const branch = focusNode ? subtreeIds(focusNode) : null;
+    const ancestors = this.focusId ? new Set(ancestorIds(this.doc.root, this.focusId)) : new Set<string>();
+    const mark = (el: HTMLElement): void => {
+      const id = el.dataset.id;
+      if (!id) return;
+      el.toggleClass('is-search-hit', hits.has(id));
+      el.toggleClass('in-branch', !!branch && branch.has(id));
+      el.toggleClass('is-ancestor', ancestors.has(id));
+    };
+    if (this.mode === 'map') {
+      this.worldEl.toggleClass('is-search-dim', searching);
+      this.worldEl.toggleClass('is-focus', !!branch);
+      this.nodesLayerEl.querySelectorAll<HTMLElement>('.om-node').forEach(mark);
+      this.edgeSvgEl.querySelectorAll<SVGElement>('.om-edge[data-from]').forEach((p) => {
+        p.classList.toggle('in-branch', !!branch && !!p.dataset.from && branch.has(p.dataset.from));
+      });
+    } else {
+      this.outlineEl.toggleClass('is-search-dim', searching);
+      this.outlineEl.toggleClass('is-focus', !!branch);
+      this.outlineEl.querySelectorAll<HTMLElement>('.om-ol-row').forEach(mark);
+    }
   }
 
   private toggleMode(): void {
@@ -1453,10 +1790,11 @@ export class MindFileView extends FileView {
       // 拆成多条会把竖线重复叠加，看起来发粗、像重叠。
       createSvg('path', {
         cls: 'om-edge',
-        attr: { d: buildEdgePaths(from, kids, this.doc.edgeStyle ?? 'elbow').join(' '), fill: 'none' },
+        attr: { d: buildEdgePaths(from, kids, this.doc.edgeStyle ?? 'elbow').join(' '), fill: 'none', 'data-from': fromId },
         parent: this.edgeSvgEl,
       });
     }
+    this.applyHighlightState();
 
     // 布局刚变，必须同步生效，走下一帧会闪一下错位
     if (this.frameHandle !== null) {
@@ -1814,6 +2152,7 @@ export class MindFileView extends FileView {
       text.spellcheck = false;
       text.setText(f.text.length === 0 ? '' : f.text);
     }
+    this.applyHighlightState();
     this.outlineEl.scrollTop = prevScrollTop;
   }
 
@@ -2041,7 +2380,17 @@ export class MindFileView extends FileView {
   private applySelection(ids: Set<string>, primary: string | null): void {
     this.selectedIds = ids;
     this.selectedId = primary;
+    // 聚焦状态下点到分支外的节点：改为聚焦那个节点（根节点 / 取消选中则退出聚焦）
+    if (this.focusId) {
+      const branch = findNode(this.doc.root, this.focusId);
+      if (!branch || !primary) this.exitFocus();
+      else if (!subtreeIds(branch).has(primary)) {
+        if (primary === this.doc.root.id) this.exitFocus();
+        else this.focusId = primary;
+      }
+    }
     this.refreshSelectionClasses();
+    this.applyHighlightState();
     this.updateToolbar();
     if (primary) this.ensureVisible(primary);
   }
@@ -2557,6 +2906,14 @@ export class MindFileView extends FileView {
           .onClick(() => this.collapseAction(id)),
       );
       menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle(t('聚焦此分支 (F4)', 'Focus this branch (F4)'))
+          .setIcon('crosshair')
+          .setDisabled(id === this.doc.root.id)
+          .onClick(() => this.toggleFocus(id)),
+      );
+      menu.addSeparator();
       const parent = findParent(this.doc.root, id);
       const grand = parent ? findParent(this.doc.root, parent.id) : null;
       menu.addItem((item) =>
@@ -2683,6 +3040,24 @@ export class MindFileView extends FileView {
   private onViewKeydown(e: KeyboardEvent): void {
     if (!this.mapAreaEl) return;
     if (e.isComposing) return;
+    const tgt = e.target as HTMLElement | null;
+    if (tgt && tgt.closest('.om-find')) return; // 查找框内按键由查找条自己处理
+    const modKey = e.metaKey || e.ctrlKey;
+    if (modKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      this.openFind();
+      return;
+    }
+    if (e.key === 'F4') {
+      e.preventDefault();
+      this.toggleFocus();
+      return;
+    }
+    if (e.key === 'Escape' && this.isFindOpen()) {
+      e.preventDefault();
+      this.closeFind();
+      return;
+    }
     if (e.key === 'Escape') {
       if (this.moreMenuEl?.isShown()) {
         e.preventDefault();
@@ -2755,6 +3130,13 @@ export class MindFileView extends FileView {
     if (!this.selectedId) this.setSelected(this.doc.root.id);
     const id = this.selectedId;
     if (!id) return;
+
+    // 聚焦分支时：Shift+↑/↓ 切到上一个 / 下一个同级分支
+    if (this.focusId && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      this.switchFocusBranch(e.key === 'ArrowUp' ? -1 : 1);
+      return;
+    }
 
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
@@ -2869,11 +3251,12 @@ export class MindFileView extends FileView {
     const primary =
       this.selectedId && ids.includes(this.selectedId) ? this.selectedId : ids[0];
     const current = findNode(this.doc.root, primary)?.icon ?? null;
+    const targets = this.styleTargetIds();
     new IconPickerModal(this.app, {
       current,
-      count: ids.length,
+      count: targets.length,
       onPick: (icon) => {
-        const next = setNodeIcon(this.doc, ids, icon);
+        const next = setNodeIcon(this.doc, targets, icon);
         if (next !== this.doc) this.commit(next);
         if (this.mode === 'map') this.mapAreaEl.focus();
         else this.focusOutlineNode(primary);
@@ -3171,6 +3554,7 @@ export class MindFileView extends FileView {
   }
 
   private ensureSelectionValid(): void {
+    if (this.focusId && !findNode(this.doc.root, this.focusId)) this.focusId = null;
     const valid = new Set(
       [...this.selectedIds].filter((id) => findNode(this.doc.root, id)),
     );

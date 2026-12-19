@@ -1906,3 +1906,156 @@ button.om-icon-item svg {
   font-size: 12.5px;
   color: var(--text-faint);
 }
+
+/* ---------------- 查找条（画布顶部居中；命中高亮、其余变暗） ---------------- */
+.om-find {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 5px 4px 10px;
+  min-width: 236px;
+  max-width: calc(100% - 180px);
+  border-radius: 12px;
+  border: 1px solid var(--om-dock-border);
+  background: var(--om-dock-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: var(--om-dock-shadow);
+  animation: om-find-in 0.14s ease-out;
+}
+
+@keyframes om-find-in {
+  from { opacity: 0; transform: translate(-50%, -4px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.om-find-ic {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  color: var(--om-text-muted);
+}
+
+.om-root .om-find input.om-find-input {
+  flex: 1 1 auto;
+  min-width: 100px;
+  width: 170px;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--om-text);
+  font-size: 13px;
+  outline: none;
+}
+
+.om-root .om-find input.om-find-input::placeholder {
+  color: var(--om-text-muted);
+}
+
+.om-find-count {
+  flex: 0 0 auto;
+  min-width: 38px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--om-text-muted);
+}
+
+.om-find button.om-find-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+/* 查找：命中的节点保持原样，其余节点与连线变暗 */
+.om-world.is-search-dim .om-node:not(.is-search-hit) {
+  opacity: 0.22;
+}
+
+.om-world.is-search-dim .om-edge {
+  opacity: 0.16;
+}
+
+.om-world.is-search-dim .om-node.is-search-hit .om-node-body {
+  box-shadow: 0 0 0 2px var(--om-accent-soft), var(--om-shadow-node);
+}
+
+.om-outline.is-search-dim .om-ol-row:not(.is-search-hit) {
+  opacity: 0.32;
+}
+
+.om-outline.is-search-dim .om-ol-row.is-search-hit .om-ol-text {
+  background: var(--om-accent-soft);
+}
+
+/* ---------------- 聚焦分支：只亮当前子树，祖先半透明、其余淡化 ---------------- */
+.om-root button.om-tbtn.is-active {
+  background: var(--om-accent-softer);
+  color: var(--om-accent);
+}
+
+.om-world.is-focus .om-node:not(.in-branch):not(.is-ancestor) {
+  opacity: 0.1;
+}
+
+.om-world.is-focus .om-node.is-ancestor {
+  opacity: 0.5;
+}
+
+.om-world.is-focus .om-edge {
+  opacity: 0.06;
+}
+
+.om-world.is-focus .om-edge.in-branch {
+  opacity: 1;
+}
+
+.om-world.is-focus .om-node:not(.in-branch) .om-quick,
+.om-world.is-focus .om-node:not(.in-branch) button.om-collapse {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 查找与聚焦同时生效时，命中节点优先于聚焦淡化 */
+.om-world.is-focus.is-search-dim .om-node.is-search-hit {
+  opacity: 1;
+}
+
+.om-outline.is-focus .om-ol-row:not(.in-branch):not(.is-ancestor) {
+  opacity: 0.14;
+}
+
+.om-outline.is-focus .om-ol-row.is-ancestor {
+  opacity: 0.5;
+}
+
+.om-outline.is-focus.is-search-dim .om-ol-row.is-search-hit {
+  opacity: 1;
+}
+
+.om-node,
+.om-ol-row,
+.om-edge {
+  transition: opacity 0.16s ease;
+}
+
+/* ---------------- 样式作用范围：应用到整个分支 ---------------- */
+button.om-dock-btn.om-branch-scope-btn.is-active {
+  background: var(--om-accent-softer);
+  color: var(--om-accent);
+}
+
+@media (max-width: 860px) {
+  .om-find {
+    max-width: calc(100% - 24px);
+    min-width: 0;
+  }
+}
