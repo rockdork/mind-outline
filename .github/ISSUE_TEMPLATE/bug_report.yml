@@ -1,0 +1,19 @@
+name: 问题反馈
+description: 使用中遇到 bug、报错或异常
+title: "[Bug] "
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 发生了什么、你期望的结果是什么
+      placeholder: 越具体越好，比如哪一步没反应、报了什么错
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息（可选）
+      description: 插件版本、Obsidian / Mira 版本、操作系统、复现步骤、报错截图或日志
+    validations:
+      required: false
