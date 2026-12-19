@@ -2322,3 +2322,354 @@ button.om-ol-note:hover {
   border-color: var(--om-accent);
   box-shadow: 0 0 0 2px var(--om-accent-softer);
 }
+
+/* ---------------- 样式模板：素朴配色（整图级，存进 .mind 的 theme 字段） ---------------- */
+
+/* 面板里的样式按钮：小色卡 + 名称 */
+button.om-theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 50px;
+  padding: 6px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--om-text-muted);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+.om-theme-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+button.om-theme-option:hover {
+  background: var(--om-surface-2);
+  color: var(--om-text);
+  box-shadow: none;
+}
+button.om-theme-option:active {
+  transform: scale(0.97);
+}
+button.om-theme-option.is-active {
+  background: var(--om-accent-softer);
+  color: var(--om-accent);
+  border-color: color-mix(in srgb, var(--om-accent) 30%, transparent);
+  box-shadow: none;
+}
+.om-theme-chip {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: var(--om-bg);
+}
+.theme-dark .om-theme-chip {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.om-theme-chip::before,
+.om-theme-chip::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 3px;
+}
+.om-theme-chip::before {
+  left: 6px;
+  width: 14px;
+  height: 10px;
+  background: var(--om-root-grad);
+}
+.om-theme-chip::after {
+  right: 6px;
+  width: 16px;
+  height: 7px;
+  background: var(--om-l1-bg);
+}
+.om-theme-option[data-theme="paper"] { --om-bg: #f7f4ee; --om-root-grad: #4a4136; --om-l1-bg: #ece6db; }
+.om-theme-option[data-theme="ink"] { --om-bg: #ffffff; --om-root-grad: #1f1f1f; --om-l1-bg: #f0f0f0; }
+.om-theme-option[data-theme="sage"] { --om-bg: #f5f7f4; --om-root-grad: #3f5e4b; --om-l1-bg: #e6ece6; }
+.om-theme-option[data-theme="slate"] { --om-bg: #f4f5f7; --om-root-grad: #3b4a5e; --om-l1-bg: #e5e9ee; }
+.theme-dark .om-theme-option[data-theme="paper"] { --om-bg: #1f1c18; --om-root-grad: #d9cdb8; --om-l1-bg: #2f2a26; }
+.theme-dark .om-theme-option[data-theme="ink"] { --om-bg: #141414; --om-root-grad: #ededed; --om-l1-bg: #222222; }
+.theme-dark .om-theme-option[data-theme="sage"] { --om-bg: #171c18; --om-root-grad: #b7d1bd; --om-l1-bg: #25302a; }
+.theme-dark .om-theme-option[data-theme="slate"] { --om-bg: #16191d; --om-root-grad: #c0cdda; --om-l1-bg: #242a31; }
+
+/* 模板共性：去掉卡片投影，节点只靠底色与细线区分，平面、克制 */
+.om-root[class*="om-theme-"] {
+  --om-shadow-node: none;
+  --om-shadow-node-hover: none;
+  --om-shadow-root: none;
+  --om-shadow-root-hover: none;
+  --om-accent-hover: var(--om-accent);
+}
+
+/* 素笺：暖纸底 + 深褐根节点 */
+.om-root.om-theme-paper {
+  --om-bg: #f7f4ee;
+  --om-grid-dot: rgba(74, 65, 54, 0.16);
+  --om-surface: #fbf9f5;
+  --om-surface-2: #efeae1;
+  --om-border: #e3ddd1;
+  --om-edge: #b9ae9c;
+  --om-node-bg: #fbf9f5;
+  --om-node-border: #e0d9cc;
+  --om-node-border-hover: #c9bfae;
+  --om-l1-bg: #ece6db;
+  --om-l1-bg-hover: #e4dccd;
+  --om-text: #2f2a24;
+  --om-text-muted: #7a7062;
+  --om-accent: #8a6b4a;
+  --om-root-bg: #4a4136;
+  --om-root-bg-2: #4a4136;
+  --om-root-grad: #4a4136;
+  --om-root-text: #fbf9f5;
+  --om-dock-bg: rgba(251, 249, 245, 0.9);
+  --om-dock-border: #e0d9cc;
+  --om-row-hover: rgba(74, 65, 54, 0.07);
+  --om-guide: #e6dfd3;
+  --om-bullet: #8f8474;
+  --om-export-bg: #f7f4ee;
+  --om-export-edge: #b9ae9c;
+  --om-export-node-bg: #ece6db;
+  --om-export-node-border: #e0d9cc;
+  --om-export-text: #2f2a24;
+  --om-export-root-bg: #4a4136;
+  --om-export-root-text: #fbf9f5;
+}
+.theme-dark .om-root.om-theme-paper {
+  --om-bg: #1f1c18;
+  --om-grid-dot: rgba(217, 205, 184, 0.12);
+  --om-surface: #262220;
+  --om-surface-2: #2f2a26;
+  --om-border: #3a342e;
+  --om-edge: #6b6153;
+  --om-node-bg: #262220;
+  --om-node-border: #3f3831;
+  --om-node-border-hover: #564c42;
+  --om-l1-bg: #2f2a26;
+  --om-l1-bg-hover: #3a342e;
+  --om-text: #e8e2d8;
+  --om-text-muted: #a39a8c;
+  --om-accent: #c9a273;
+  --om-root-bg: #d9cdb8;
+  --om-root-bg-2: #d9cdb8;
+  --om-root-grad: #d9cdb8;
+  --om-root-text: #2a2521;
+  --om-dock-bg: rgba(38, 34, 32, 0.9);
+  --om-dock-border: #3f3831;
+  --om-row-hover: rgba(232, 226, 216, 0.07);
+  --om-guide: #352f29;
+  --om-bullet: #8c8274;
+  --om-export-bg: #1f1c18;
+  --om-export-edge: #6b6153;
+  --om-export-node-bg: #2f2a26;
+  --om-export-node-border: #3f3831;
+  --om-export-text: #e8e2d8;
+  --om-export-root-bg: #d9cdb8;
+  --om-export-root-text: #2a2521;
+}
+
+/* 墨：纯白底 + 黑色根节点，纯灰阶 */
+.om-root.om-theme-ink {
+  --om-bg: #ffffff;
+  --om-grid-dot: rgba(31, 31, 31, 0.14);
+  --om-surface: #ffffff;
+  --om-surface-2: #f3f3f3;
+  --om-border: #e4e4e4;
+  --om-edge: #9a9a9a;
+  --om-node-bg: #ffffff;
+  --om-node-border: #dcdcdc;
+  --om-node-border-hover: #b5b5b5;
+  --om-l1-bg: #f0f0f0;
+  --om-l1-bg-hover: #e6e6e6;
+  --om-text: #1f1f1f;
+  --om-text-muted: #707070;
+  --om-accent: #2b2b2b;
+  --om-root-bg: #1f1f1f;
+  --om-root-bg-2: #1f1f1f;
+  --om-root-grad: #1f1f1f;
+  --om-root-text: #ffffff;
+  --om-dock-bg: rgba(255, 255, 255, 0.9);
+  --om-dock-border: #dcdcdc;
+  --om-row-hover: rgba(0, 0, 0, 0.05);
+  --om-guide: #e6e6e6;
+  --om-bullet: #8c8c8c;
+  --om-export-bg: #ffffff;
+  --om-export-edge: #9a9a9a;
+  --om-export-node-bg: #f0f0f0;
+  --om-export-node-border: #dcdcdc;
+  --om-export-text: #1f1f1f;
+  --om-export-root-bg: #1f1f1f;
+  --om-export-root-text: #ffffff;
+}
+.theme-dark .om-root.om-theme-ink {
+  --om-bg: #141414;
+  --om-grid-dot: rgba(237, 237, 237, 0.1);
+  --om-surface: #1a1a1a;
+  --om-surface-2: #222222;
+  --om-border: #2e2e2e;
+  --om-edge: #5c5c5c;
+  --om-node-bg: #1a1a1a;
+  --om-node-border: #333333;
+  --om-node-border-hover: #4a4a4a;
+  --om-l1-bg: #222222;
+  --om-l1-bg-hover: #2b2b2b;
+  --om-text: #ededed;
+  --om-text-muted: #8f8f8f;
+  --om-accent: #e0e0e0;
+  --om-root-bg: #ededed;
+  --om-root-bg-2: #ededed;
+  --om-root-grad: #ededed;
+  --om-root-text: #141414;
+  --om-dock-bg: rgba(26, 26, 26, 0.9);
+  --om-dock-border: #333333;
+  --om-row-hover: rgba(237, 237, 237, 0.06);
+  --om-guide: #262626;
+  --om-bullet: #7a7a7a;
+  --om-export-bg: #141414;
+  --om-export-edge: #5c5c5c;
+  --om-export-node-bg: #222222;
+  --om-export-node-border: #333333;
+  --om-export-text: #ededed;
+  --om-export-root-bg: #ededed;
+  --om-export-root-text: #141414;
+}
+
+/* 青：浅豆绿底 + 墨绿根节点 */
+.om-root.om-theme-sage {
+  --om-bg: #f5f7f4;
+  --om-grid-dot: rgba(63, 94, 75, 0.14);
+  --om-surface: #fbfcfa;
+  --om-surface-2: #e9eee9;
+  --om-border: #d8e0d8;
+  --om-edge: #9fb0a2;
+  --om-node-bg: #fbfcfa;
+  --om-node-border: #d3dcd3;
+  --om-node-border-hover: #b3c4b5;
+  --om-l1-bg: #e6ece6;
+  --om-l1-bg-hover: #dbe5db;
+  --om-text: #26302a;
+  --om-text-muted: #6d7b70;
+  --om-accent: #4f7a5e;
+  --om-root-bg: #3f5e4b;
+  --om-root-bg-2: #3f5e4b;
+  --om-root-grad: #3f5e4b;
+  --om-root-text: #f3f7f3;
+  --om-dock-bg: rgba(251, 252, 250, 0.9);
+  --om-dock-border: #d3dcd3;
+  --om-row-hover: rgba(63, 94, 75, 0.07);
+  --om-guide: #dde6dd;
+  --om-bullet: #7e9083;
+  --om-export-bg: #f5f7f4;
+  --om-export-edge: #9fb0a2;
+  --om-export-node-bg: #e6ece6;
+  --om-export-node-border: #d3dcd3;
+  --om-export-text: #26302a;
+  --om-export-root-bg: #3f5e4b;
+  --om-export-root-text: #f3f7f3;
+}
+.theme-dark .om-root.om-theme-sage {
+  --om-bg: #171c18;
+  --om-grid-dot: rgba(183, 209, 189, 0.1);
+  --om-surface: #1d231e;
+  --om-surface-2: #25302a;
+  --om-border: #2f3b33;
+  --om-edge: #5f7366;
+  --om-node-bg: #1d231e;
+  --om-node-border: #36443a;
+  --om-node-border-hover: #4a5c50;
+  --om-l1-bg: #25302a;
+  --om-l1-bg-hover: #2e3a32;
+  --om-text: #e2e9e3;
+  --om-text-muted: #9db0a2;
+  --om-accent: #8fbf9f;
+  --om-root-bg: #b7d1bd;
+  --om-root-bg-2: #b7d1bd;
+  --om-root-grad: #b7d1bd;
+  --om-root-text: #1a201c;
+  --om-dock-bg: rgba(29, 35, 30, 0.9);
+  --om-dock-border: #36443a;
+  --om-row-hover: rgba(226, 233, 227, 0.06);
+  --om-guide: #2a342e;
+  --om-bullet: #7f9286;
+  --om-export-bg: #171c18;
+  --om-export-edge: #5f7366;
+  --om-export-node-bg: #25302a;
+  --om-export-node-border: #36443a;
+  --om-export-text: #e2e9e3;
+  --om-export-root-bg: #b7d1bd;
+  --om-export-root-text: #1a201c;
+}
+
+/* 黛：浅灰蓝底 + 藏青根节点 */
+.om-root.om-theme-slate {
+  --om-bg: #f4f5f7;
+  --om-grid-dot: rgba(59, 74, 94, 0.13);
+  --om-surface: #fafbfc;
+  --om-surface-2: #e8ebef;
+  --om-border: #d7dce2;
+  --om-edge: #97a2b1;
+  --om-node-bg: #fafbfc;
+  --om-node-border: #d2d8df;
+  --om-node-border-hover: #b2bcc8;
+  --om-l1-bg: #e5e9ee;
+  --om-l1-bg-hover: #dae0e6;
+  --om-text: #232a33;
+  --om-text-muted: #6a7583;
+  --om-accent: #4a5d75;
+  --om-root-bg: #3b4a5e;
+  --om-root-bg-2: #3b4a5e;
+  --om-root-grad: #3b4a5e;
+  --om-root-text: #f3f6f9;
+  --om-dock-bg: rgba(250, 251, 252, 0.9);
+  --om-dock-border: #d2d8df;
+  --om-row-hover: rgba(59, 74, 94, 0.07);
+  --om-guide: #dde2e8;
+  --om-bullet: #7c8898;
+  --om-export-bg: #f4f5f7;
+  --om-export-edge: #97a2b1;
+  --om-export-node-bg: #e5e9ee;
+  --om-export-node-border: #d2d8df;
+  --om-export-text: #232a33;
+  --om-export-root-bg: #3b4a5e;
+  --om-export-root-text: #f3f6f9;
+}
+.theme-dark .om-root.om-theme-slate {
+  --om-bg: #16191d;
+  --om-grid-dot: rgba(192, 205, 218, 0.1);
+  --om-surface: #1c2025;
+  --om-surface-2: #242a31;
+  --om-border: #2e353d;
+  --om-edge: #5d6876;
+  --om-node-bg: #1c2025;
+  --om-node-border: #343c45;
+  --om-node-border-hover: #48525e;
+  --om-l1-bg: #242a31;
+  --om-l1-bg-hover: #2c333c;
+  --om-text: #e3e7eb;
+  --om-text-muted: #98a2ae;
+  --om-accent: #9fb3ca;
+  --om-root-bg: #c0cdda;
+  --om-root-bg-2: #c0cdda;
+  --om-root-grad: #c0cdda;
+  --om-root-text: #171a1f;
+  --om-dock-bg: rgba(28, 32, 37, 0.9);
+  --om-dock-border: #343c45;
+  --om-row-hover: rgba(227, 231, 235, 0.06);
+  --om-guide: #272d34;
+  --om-bullet: #7e8996;
+  --om-export-bg: #16191d;
+  --om-export-edge: #5d6876;
+  --om-export-node-bg: #242a31;
+  --om-export-node-border: #343c45;
+  --om-export-text: #e3e7eb;
+  --om-export-root-bg: #c0cdda;
+  --om-export-root-text: #171a1f;
+}

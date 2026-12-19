@@ -9,6 +9,7 @@ import type {
   MindNode,
   NodeSize,
   TextStyleKey,
+  ThemeKind,
 } from './model';
 import {
   HIGHLIGHT_COLORS,
@@ -38,6 +39,8 @@ import {
   serializeMind,
   setCollapsed,
   setDocLayout,
+  setDocTheme,
+  THEME_KINDS,
   setDone,
   setHighlight,
   setNodeIcon,
@@ -93,6 +96,14 @@ const LAYOUT_OPTIONS: { kind: LayoutKind; getLabel: () => string }[] = [
   { kind: 'left', getLabel: () => t('向左逻辑图', 'Left logic chart') },
   { kind: 'mindmap', getLabel: () => t('思维导图（左右分布）', 'Mind map (split)') },
   { kind: 'org', getLabel: () => t('组织结构图（向下）', 'Org chart (down)') },
+];
+
+const THEME_OPTIONS: { kind: ThemeKind | null; label: string; getLabel: () => string }[] = [
+  { kind: null, label: 'theme', getLabel: () => t('跟随主题', 'Theme') },
+  { kind: 'paper', label: 'paper', getLabel: () => t('素笺', 'Paper') },
+  { kind: 'ink', label: 'ink', getLabel: () => t('墨', 'Ink') },
+  { kind: 'sage', label: 'sage', getLabel: () => t('青', 'Sage') },
+  { kind: 'slate', label: 'slate', getLabel: () => t('黛', 'Slate') },
 ];
 
 const EDGE_OPTIONS: { style: EdgeStyle; getLabel: () => string }[] = [
@@ -209,6 +220,7 @@ export class MindFileView extends FileView {
   private structurePanelEl!: HTMLElement;
   private structureOptionBtns = {} as Record<LayoutKind, HTMLButtonElement>;
   private edgeOptionBtns = {} as Record<EdgeStyle, HTMLButtonElement>;
+  private themeOptionBtns = new Map<ThemeKind | null, HTMLButtonElement>();
   private bodyEl!: HTMLElement;
   private mapAreaEl!: HTMLElement;
   private worldEl!: HTMLElement;
@@ -889,6 +901,28 @@ export class MindFileView extends FileView {
       });
       this.edgeOptionBtns[opt.style] = b;
     }
+    const themeSec = mkSection(t('样式', 'Style'));
+    const themeGrid = themeSec.createDiv({ cls: 'om-structure-options om-theme-options' });
+    for (const opt of THEME_OPTIONS) {
+      const b = themeGrid.createEl('button', {
+        cls: 'om-theme-option',
+        attr: {
+          type: 'button',
+          title: opt.getLabel(),
+          'aria-label': opt.getLabel(),
+          'aria-pressed': 'false',
+          'data-theme': opt.label,
+        },
+      });
+      b.createSpan({ cls: 'om-theme-chip' });
+      b.createSpan({ cls: 'om-structure-label', text: opt.getLabel() });
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.applyTheme(opt.kind);
+      });
+      this.themeOptionBtns.set(opt.kind, b);
+    }
 
     // 节点操作浮窗：紧凑胶囊（A 样式 / 完成 / 加子节点 / 加同级 / 图标 / 更多）
     this.nodeDockEl = this.bodyEl.createDiv({ cls: 'om-node-dock' });
@@ -1241,6 +1275,25 @@ export class MindFileView extends FileView {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
+    for (const [kind, btn] of this.themeOptionBtns) {
+      const active = kind === (this.doc.theme ?? null);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  /** 把当前文档的样式模板写到容器 class 上；CSS 变量随之切换 */
+  private applyThemeClass(): void {
+    for (const k of THEME_KINDS) this.contentEl.removeClass(`om-theme-${k}`);
+    if (this.doc.theme) this.contentEl.addClass(`om-theme-${this.doc.theme}`);
+  }
+
+  private applyTheme(kind: ThemeKind | null): void {
+    const next = setDocTheme(this.doc, kind);
+    if (next !== this.doc) this.commit(next, { render: false });
+    this.applyThemeClass();
+    this.renderCurrent();
+    this.updateStructurePanel();
   }
 
   private toggleStructurePanel(): void {
@@ -2070,6 +2123,7 @@ export class MindFileView extends FileView {
   // -------------------------------------------------------------------------
 
   private renderCurrent(): void {
+    this.applyThemeClass();
     if (this.loadError || this.mode !== 'map') this.closeStructurePanel();
     if (this.loadError) this.closeStylePanel();
     this.updateToolbar();

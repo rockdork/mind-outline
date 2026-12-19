@@ -45,6 +45,7 @@ import {
   layoutMindMap,
   layoutTree,
   setDocLayout,
+  setDocTheme,
 } from '../src/model.ts';
 import type { MindDoc, MindNode } from '../src/model.ts';
 import { MAX_NOTE_LENGTH } from '../src/model.ts';
@@ -611,4 +612,20 @@ test('节点链接：设置 / 清除 / 解析 x.mind#id', () => {
   assert.equal(parseNodeLink('方案.mind'), null);
   assert.equal(parseNodeLink('https://a.mind#n_ab'), null);
   assert.deepEqual(parseNodeLink('a/b.mind#n_abc'), { file: 'a/b.mind', node: 'n_abc' });
+});
+
+test('样式模板：theme 解析 / 序列化往返 / 切换与清除，非法值忽略', () => {
+  const { doc } = seed();
+  assert.equal(doc.theme, undefined);
+  const paper = setDocTheme(doc, 'paper');
+  assert.equal(paper.theme, 'paper');
+  assert.equal(setDocTheme(paper, 'paper'), paper);
+  assert.equal(doc.theme, undefined, '原文档不被修改');
+  const round = parseMind(serializeMind(paper)).doc;
+  assert.equal(round.theme, 'paper');
+  const back = setDocTheme(round, null);
+  assert.equal('theme' in back, false);
+  assert.equal('theme' in JSON.parse(serializeMind(back)), false);
+  const bad = parseMind(JSON.stringify({ root: { text: '根', children: [] }, theme: 'neon' })).doc;
+  assert.equal(bad.theme, undefined);
 });

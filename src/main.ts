@@ -424,6 +424,7 @@ export default class MindPlugin extends Plugin {
         host.appendChild(err);
         return;
       }
+      if (doc.theme) host.addClass(`om-theme-${doc.theme}`);
       const { layout, doc: expanded, fontFamily } = measureExpandedLayout(doc);
       const cs = getComputedStyle(host);
       const v = (name: string, fallback: string): string =>

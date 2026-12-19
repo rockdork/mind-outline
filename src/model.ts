@@ -61,6 +61,10 @@ export const EDGE_STYLES = ['elbow', 'curve'] as const;
 export type EdgeStyle = (typeof EDGE_STYLES)[number];
 const LAYOUT_SET = new Set<string>(LAYOUT_KINDS);
 const EDGE_STYLE_SET = new Set<string>(EDGE_STYLES);
+/** 整图样式模板（素朴配色）；缺省 = 跟随 Obsidian 主题 */
+export const THEME_KINDS = ['paper', 'ink', 'sage', 'slate'] as const;
+export type ThemeKind = (typeof THEME_KINDS)[number];
+const THEME_SET = new Set<string>(THEME_KINDS);
 
 export interface MindDoc {
   format: typeof MIND_FORMAT;
@@ -70,6 +74,8 @@ export interface MindDoc {
   layout?: LayoutKind;
   /** 分支线风格（可选，默认 elbow 折线） */
   edgeStyle?: EdgeStyle;
+  /** 样式模板（可选，缺省跟随主题） */
+  theme?: ThemeKind;
 }
 
 export class MindParseError extends Error {}
@@ -296,6 +302,9 @@ export function parseMind(text: string): ParseResult {
   if (typeof obj.edgeStyle === 'string' && EDGE_STYLE_SET.has(obj.edgeStyle)) {
     doc.edgeStyle = obj.edgeStyle as EdgeStyle;
   }
+  if (typeof obj.theme === 'string' && THEME_SET.has(obj.theme)) {
+    doc.theme = obj.theme as ThemeKind;
+  }
   return { doc, blank: false };
 }
 
@@ -307,7 +316,17 @@ export function serializeMind(doc: MindDoc): string {
   };
   if (doc.layout) out.layout = doc.layout;
   if (doc.edgeStyle) out.edgeStyle = doc.edgeStyle;
+  if (doc.theme) out.theme = doc.theme;
   return JSON.stringify(out, null, 2);
+}
+
+/** 设置整图样式模板；传 null 回到「跟随主题」 */
+export function setDocTheme(doc: MindDoc, theme: ThemeKind | null): MindDoc {
+  if (doc.theme === (theme ?? undefined)) return doc;
+  const next = cloneDoc(doc);
+  if (theme) next.theme = theme;
+  else delete next.theme;
+  return next;
 }
 
 /** 设置导图结构与分支线风格（不传的字段保持原值；视觉设置也会落盘） */
