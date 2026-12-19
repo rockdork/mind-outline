@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   addChild,
   addSibling,
+  addSummary,
   createDoc,
   findNode,
   setDone,
+  setLink,
   setNote,
   toggleCollapse,
 } from '../src/model.ts';
@@ -279,4 +281,31 @@ test('各格式导出均包含整棵树（忽略折叠）', () => {
   for (const out of [exportMarkdown(doc), exportOpml(doc), exportFreeMind(doc), exportMermaid(doc)]) {
     assert.ok(out.includes('用户 <访谈>') || out.includes('用户 &lt;访谈&gt;') || out.includes('用户 ＜访谈＞'));
   }
+});
+
+test('概要与链接互操作：Markdown / OPML / FreeMind 往返保留', () => {
+  const doc = sample();
+  const parent = doc.root.children[0];
+  const from = parent.children[0].id;
+  const to = parent.children[1].id;
+  const withSummary = addSummary(doc, parent.id, from, to, '前两点要点', 's1');
+  const linked = doc.root.children[1].children[0].id;
+  const withLink = setLink(withSummary, linked, 'https://example.com/doc');
+  // Markdown：概要行紧跟覆盖的最后一个子节点，带链接的节点写成 [文字](链接)
+  const md = exportMarkdown(withLink);
+  assert.ok(md.includes('- ⟦概要⟧ 前两点要点'));
+  assert.ok(md.includes('](https://example.com/doc)'));
+  const fromMd = importMarkdown(md);
+  assert.equal(fromMd.root.children[0].summaries![0].text, '前两点要点');
+  assert.equal(fromMd.root.children[1].children[0].link, 'https://example.com/doc');
+  // OPML：下标区间 + url 属性
+  const opml = exportOpml(withLink);
+  assert.ok(opml.includes('_summary="0-1:前两点要点"'));
+  assert.ok(opml.includes('url="https://example.com/doc"'));
+  const fromOpml = importOpml(opml);
+  assert.equal(fromOpml.root.children[0].summaries![0].text, '前两点要点');
+  assert.equal(fromOpml.root.children[1].children[0].link, 'https://example.com/doc');
+  // FreeMind：LINK 属性
+  const fromMm = importFreeMind(exportFreeMind(withLink));
+  assert.equal(fromMm.root.children[1].children[0].link, 'https://example.com/doc');
 });

@@ -42,6 +42,18 @@ import {
   setHighlight,
   setNodeIcon,
   setNote,
+  addSummary,
+  checkSummaryRange,
+  effectiveSummaries,
+  parseNodeLink,
+  pruneSummaries,
+  removeSummary,
+  setLink,
+  setSummaryText,
+  summaryRange,
+  MAX_LINK_LENGTH,
+  MAX_SUMMARY_LENGTH,
+  generateId,
   toggleTextStyle,
   MindParseError,
   subtreeIds,
@@ -54,10 +66,15 @@ import {
   createNodeEl,
   downloadBlob,
   measureExpandedLayout,
+  summaryBracketPath,
+  summaryGeometries,
+  SUMMARY_ARM,
+  SUMMARY_LABEL_GAP,
   rasterizeSvgToPng,
 } from './render';
 import { createStructurePreviewSvg } from './structurePreview';
 import type { Rect } from './render';
+import type { SummaryGeometry } from './render';
 import { MIND_ICON_ID, icon } from './icons';
 import { IconPickerModal } from './iconPicker';
 import { createNodeIconElement } from './nodeIconData';
@@ -239,6 +256,13 @@ export class MindFileView extends FileView {
   private branchScopeBtn!: HTMLButtonElement;
   /** 节点备注编辑浮层（同一时间只开一个） */
   private notePopEl: HTMLElement | null = null;
+  private summarySvgEl!: SVGSVGElement;
+  private summaryLayerEl!: HTMLElement;
+  /** 链接 / 概要共用的单行编辑浮层 */
+  private linePopEl: HTMLElement | null = null;
+  private linePopOutside: ((ev: MouseEvent) => void) | null = null;
+  /** 通过 `obsidian://mind-outline?file=x.mind&node=id` 打开时等待文件加载后要定位的节点 */
+  pendingRevealId: string | null = null;
   private notePopId: string | null = null;
   private noteOutsideHandler: ((e: MouseEvent) => void) | null = null;
 
@@ -398,6 +422,7 @@ export class MindFileView extends FileView {
     this.loadSeq += 1;
     this.clearRenameTimer();
     this.closeNoteEditor();
+    this.closeLineEditor();
     this.popFindScope();
     this.findHits = [];
     this.findIndex = -1;
@@ -511,7 +536,11 @@ export class MindFileView extends FileView {
         if (savedZoom !== null) this.applyCenteredZoom(savedZoom);
         else this.fitView(false);
       }
-      if (this.isActiveView() && !this.editingId) {
+      if (this.pendingRevealId) {
+        const id = this.pendingRevealId;
+        this.pendingRevealId = null;
+        this.revealNode(id);
+      } else if (this.isActiveView() && !this.editingId) {
         if (restoredMode === 'outline' && this.selectedId) this.focusOutlineNode(this.selectedId);
         else this.mapAreaEl?.focus();
       }
@@ -757,7 +786,16 @@ export class MindFileView extends FileView {
     this.worldEl = this.mapAreaEl.createDiv({ cls: 'om-world' });
 
     this.edgeSvgEl = createSvg('svg', { cls: 'om-edges', parent: this.worldEl });
+    this.summarySvgEl = createSvg('svg', { cls: 'om-summary-svg', parent: this.worldEl });
+    this.summaryLayerEl = this.worldEl.createDiv({ cls: 'om-summaries' });
     this.nodesLayerEl = this.worldEl.createDiv({ cls: 'om-nodes' });
+    this.summaryLayerEl.addEventListener('contextmenu', (e) => {
+      const label = (e.target as HTMLElement).closest('.om-summary') as HTMLElement | null;
+      if (!label?.dataset.id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.showSummaryMenu(e as MouseEvent, label.dataset.parent ?? '', label.dataset.id);
+    });
 
     this.outlineEl = this.bodyEl.createDiv({ cls: 'om-outline' });
     this.outlineEl.hide();
@@ -998,6 +1036,7 @@ export class MindFileView extends FileView {
         t.closest('.om-node-input') ||
         t.closest('.om-quick') ||
         t.closest('.om-note') ||
+        t.closest('.om-link') ||
         t.closest('.om-fork-hit')
       ) {
         return;
@@ -1010,6 +1049,7 @@ export class MindFileView extends FileView {
           hit?.closest('.om-node-input') ||
           hit?.closest('.om-quick') ||
           hit?.closest('.om-note') ||
+          hit?.closest('.om-link') ||
           hit?.closest('.om-fork-hit')
         ) {
           return;
@@ -1027,7 +1067,7 @@ export class MindFileView extends FileView {
     this.mapAreaEl.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.nodesLayerEl.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const quick = t.closest('.om-quick, .om-note') as HTMLElement | null;
+      const quick = t.closest('.om-quick, .om-note, .om-link') as HTMLElement | null;
       if (quick) {
         const el = quick.closest('.om-node') as HTMLElement | null;
         const id = el?.dataset.id;
@@ -1035,6 +1075,7 @@ export class MindFileView extends FileView {
           this.setSelected(id);
           if (quick.dataset.quick === 'child') this.addChildAction();
           else if (quick.dataset.quick === 'note') this.openNoteEditor(id);
+          else if (quick.dataset.quick === 'link') this.openNodeLink(id);
         }
         return;
       }
@@ -1071,6 +1112,16 @@ export class MindFileView extends FileView {
         }
         this.setSelected(id);
         this.showNodeMenu(e as MouseEvent, id);
+        return;
+      }
+      if (t.closest('.om-ol-link')) {
+        const row = t.closest('.om-ol-row') as HTMLElement | null;
+        if (row?.dataset.id) this.openNodeLink(row.dataset.id);
+        return;
+      }
+      if (t.closest('.om-ol-summary')) {
+        const label = t.closest('.om-ol-summary') as HTMLElement;
+        this.openSummaryEditor(label.dataset.parent ?? '', label.dataset.id ?? '');
         return;
       }
       if (t.closest('.om-ol-note')) {
@@ -1561,6 +1612,239 @@ export class MindFileView extends FileView {
   }
 
   // -------------------------------------------------------------------------
+  // 概要
+  // -------------------------------------------------------------------------
+
+  /** 在导图画布上画概要括线与文字标签（大纲视图另有行内显示） */
+  private renderSummaries(layout: LayoutResult): void {
+    this.summarySvgEl.empty();
+    this.summaryLayerEl.empty();
+    this.summarySvgEl.setAttribute('width', String(Math.ceil(layout.width)));
+    this.summarySvgEl.setAttribute('height', String(Math.ceil(layout.height)));
+    this.summarySvgEl.setAttribute('viewBox', `0 0 ${Math.ceil(layout.width)} ${Math.ceil(layout.height)}`);
+    const geos: SummaryGeometry[] = summaryGeometries(this.doc, layout);
+    for (const g of geos) {
+      createSvg('path', {
+        cls: 'om-summary-bracket',
+        attr: { d: summaryBracketPath(g), fill: 'none', 'data-id': g.summaryId },
+        parent: this.summarySvgEl,
+      });
+      const label = this.summaryLayerEl.createDiv({ cls: 'om-summary' });
+      label.dataset.parent = g.parentId;
+      label.dataset.id = g.summaryId;
+      if (!g.right) label.addClass('is-left');
+      label.textContent = g.text;
+      const x = g.right ? g.x + SUMMARY_ARM + SUMMARY_LABEL_GAP : g.x - SUMMARY_ARM - SUMMARY_LABEL_GAP;
+      label.setCssStyles({ left: `${x}px`, top: `${(g.top + g.bottom) / 2}px` });
+      label.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openSummaryEditor(g.parentId, g.summaryId);
+      });
+      label.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        this.openSummaryEditor(g.parentId, g.summaryId);
+      });
+    }
+  }
+
+  /** 当前选区能否加概要：多选且同父 → 覆盖这几个节点；单选有 ≥2 个子节点 → 覆盖全部子节点 */
+  private summaryCandidate(): { parentId: string; fromId: string; toId: string } | null {
+    const ids = this.selectionIds();
+    if (ids.length >= 2) {
+      const first = checkSummaryRange(this.doc, ids[0], ids[ids.length - 1]);
+      // 必须全是同一父节点的子节点
+      const parentId = findParent(this.doc.root, ids[0])?.id;
+      const sameParent = parentId && ids.every((id) => findParent(this.doc.root, id)?.id === parentId);
+      if (first && sameParent && !first.overlap) {
+        return { parentId: first.parentId ?? '', fromId: first.fromId, toId: first.toId };
+      }
+      return null;
+    }
+    const id = this.selectedId;
+    if (!id) return null;
+    const node = findNode(this.doc.root, id);
+    if (!node || node.children.length < 2) return null;
+    const check = checkSummaryRange(this.doc, node.children[0].id, node.children[node.children.length - 1].id);
+    if (!check || check.overlap) return null;
+    return { parentId: id, fromId: check.fromId, toId: check.toId };
+  }
+
+  private addSummaryAction(): void {
+    const range = this.summaryCandidate();
+    if (!range) return;
+    const id = generateId();
+    const next = addSummary(this.doc, range.parentId, range.fromId, range.toId, t('概要', 'Summary'), id);
+    if (next === this.doc) return;
+    this.commit(next);
+    this.openSummaryEditor(range.parentId, id, true);
+  }
+
+  private openSummaryEditor(parentId: string, summaryId: string, selectAll = false): void {
+    const parent = findNode(this.doc.root, parentId);
+    const summary = parent?.summaries?.find((x) => x.id === summaryId);
+    if (!summary) return;
+    this.closeNoteEditor();
+    this.openLineEditor({
+      title: t('概要', 'Summary'),
+      value: summary.text,
+      anchor: this.summaryLayerEl.querySelector(`.om-summary[data-id="${summaryId}"]`) as HTMLElement | null,
+      hint: t('概括这几个分支…', 'Summarize these branches…'),
+      maxLength: MAX_SUMMARY_LENGTH,
+      selectAll,
+      onChange: (value) => this.commit(setSummaryText(this.doc, parentId, summaryId, value), { coalesce: `summary:${summaryId}` }),
+    });
+  }
+
+  private showSummaryMenu(e: MouseEvent, parentId: string, summaryId: string): void {
+    const menu = new Menu();
+    menu.addItem((item) =>
+      item
+        .setTitle(t('编辑概要', 'Edit summary'))
+        .setIcon('pencil')
+        .onClick(() => this.openSummaryEditor(parentId, summaryId)),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle(t('删除概要', 'Remove summary'))
+        .setIcon('trash-2')
+        .onClick(() => this.commit(removeSummary(this.doc, parentId, summaryId))),
+    );
+    menu.showAtMouseEvent(e);
+  }
+
+  // -------------------------------------------------------------------------
+  // 链接
+  // -------------------------------------------------------------------------
+
+  /** 打开节点链接：`x.mind#节点id` 打开对应导图并定位；网址交给系统；其余按 Obsidian 内链打开 */
+  private openNodeLink(id: string): void {
+    const node = findNode(this.doc.root, id);
+    const link = node?.link;
+    if (!link) return;
+    if (/^https?:\/\//i.test(link)) {
+      window.open(link, '_blank');
+      return;
+    }
+    const internal = parseNodeLink(link);
+    if (internal) {
+      void this.plugin.openMindNode(internal.file, internal.node);
+      return;
+    }
+    void this.app.workspace.openLinkText(link, this.file?.path ?? '', false);
+  }
+
+  private openLinkEditor(id: string): void {
+    const node = findNode(this.doc.root, id);
+    if (!node) return;
+    this.closeNoteEditor();
+    this.openLineEditor({
+      title: t('链接', 'Link'),
+      value: node.link ?? '',
+      anchor:
+        (this.mode === 'map'
+          ? this.nodesLayerEl.querySelector(`.om-node[data-id="${id}"]`)
+          : this.outlineEl.querySelector(`.om-ol-row[data-id="${id}"]`)) as HTMLElement | null,
+      hint: t('网址、笔记路径，或 x.mind#节点id', 'URL, note path, or x.mind#nodeId'),
+      maxLength: MAX_LINK_LENGTH,
+      onChange: (value) => this.commit(setLink(this.doc, id, value || null), { coalesce: `link:${id}` }),
+    });
+  }
+
+  /** 链接 / 概要共用的单行编辑浮层：贴着锚点，输入即存，Esc / Enter / 点外部关闭 */
+  private openLineEditor(opts: {
+    title: string;
+    value: string;
+    anchor: HTMLElement | null;
+    hint: string;
+    maxLength: number;
+    selectAll?: boolean;
+    onChange: (value: string) => void;
+  }): void {
+    this.closeLineEditor();
+    if (this.editingId && this.finishEdit) this.finishEdit(true);
+    const pop = this.mainEl.createDiv({ cls: 'om-note-pop om-line-pop' });
+    this.linePopEl = pop;
+    const head = pop.createDiv({ cls: 'om-note-head' });
+    head.createSpan({ cls: 'om-note-title', text: opts.title });
+    const closeBtn = head.createEl('button', {
+      cls: 'om-tbtn om-note-close',
+      attr: { type: 'button', 'aria-label': t('关闭 (Esc)', 'Close (Esc)') },
+    });
+    closeBtn.appendChild(icon('x'));
+    closeBtn.addEventListener('click', () => this.closeLineEditor());
+    const input = pop.createEl('input', {
+      cls: 'om-line-input',
+      attr: { type: 'text', placeholder: opts.hint, spellcheck: 'false', maxlength: String(opts.maxLength) },
+    });
+    input.value = opts.value;
+    input.addEventListener('input', () => opts.onChange(input.value));
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeLineEditor();
+      }
+    });
+    const onDoc = (ev: MouseEvent): void => {
+      const t = ev.target as HTMLElement | null;
+      if (t && (pop.contains(t) || t.closest('.om-menu, .menu'))) return;
+      this.closeLineEditor();
+    };
+    this.linePopOutside = onDoc;
+    document.addEventListener('mousedown', onDoc, true);
+    // 贴着锚点下方；没有锚点（大纲）时贴着画布底部居中
+    const m = this.mainEl.getBoundingClientRect();
+    const h = this.mode === 'map' ? this.mapAreaEl.getBoundingClientRect() : this.outlineEl.getBoundingClientRect();
+    const a = opts.anchor?.getBoundingClientRect();
+    const pw = 300;
+    let left = a ? a.left - m.left : h.left - m.left + h.width / 2 - pw / 2;
+    left = Math.max(h.left - m.left + 8, Math.min(left, h.left - m.left + h.width - pw - 8));
+    let top = a ? a.bottom - m.top + 8 : h.top - m.top + h.height - 120;
+    top = Math.max(h.top - m.top + 8, Math.min(top, h.top - m.top + h.height - 70));
+    pop.setCssStyles({ left: `${left}px`, top: `${top}px`, width: `${pw}px` });
+    requestAnimationFrame(() => {
+      input.focus();
+      if (opts.selectAll || !input.value) input.select();
+      else input.setSelectionRange(input.value.length, input.value.length);
+    });
+  }
+
+  private closeLineEditor(): void {
+    if (this.linePopOutside) {
+      document.removeEventListener('mousedown', this.linePopOutside, true);
+      this.linePopOutside = null;
+    }
+    this.linePopEl?.remove();
+    this.linePopEl = null;
+  }
+
+  /** 复制指向某个节点的链接（可在另一张导图的节点链接里粘贴） */
+  private copyNodeLink(id: string): void {
+    const link = `${this.file?.path ?? ''}#${id}`;
+    void navigator.clipboard.writeText(link);
+    new Notice(t('已复制节点链接', 'Node link copied'));
+  }
+
+  /** 文件已加载就立即定位，否则记下来等加载完成后再定位 */
+  revealWhenReady(id: string): void {
+    if (this.loadedOnce && !this.loadError) this.revealNode(id);
+    else this.pendingRevealId = id;
+  }
+
+  /** 展开祖先、选中并适配到该节点所在分支（通过链接 / 协议跳转进来时调用） */
+  revealNode(id: string): void {
+    if (!findNode(this.doc.root, id)) return;
+    if (this.mode !== 'map') this.toggleMode();
+    let next = this.doc;
+    for (const anc of ancestorIds(this.doc.root, id)) next = expandToNode(next, anc);
+    if (next !== this.doc) this.commit(next);
+    this.setSelected(id);
+    this.fitToBranch(id);
+    this.mapAreaEl?.focus();
+  }
+
+  // -------------------------------------------------------------------------
   // 查找节点
   // -------------------------------------------------------------------------
 
@@ -1741,6 +2025,16 @@ export class MindFileView extends FileView {
       this.worldEl.toggleClass('is-search-dim', searching);
       this.worldEl.toggleClass('is-focus', !!branch);
       this.nodesLayerEl.querySelectorAll<HTMLElement>('.om-node').forEach(mark);
+      // 概要标签跟随其父节点的命中 / 聚焦状态
+      this.summarySvgEl.querySelectorAll<SVGElement>('.om-summary-bracket[data-id]').forEach((p) => {
+        const parent = this.summaryLayerEl.querySelector<HTMLElement>(`.om-summary[data-id="${p.dataset.id}"]`)?.dataset.parent;
+        p.classList.toggle('in-branch', !!parent && !!branch && branch.has(parent));
+      });
+      this.summaryLayerEl.querySelectorAll<HTMLElement>('.om-summary').forEach((el) => {
+        el.toggleClass('is-search-hit', hits.has(el.dataset.parent ?? ''));
+        el.toggleClass('in-branch', !!branch && branch.has(el.dataset.parent ?? ''));
+        el.toggleClass('is-ancestor', ancestors.has(el.dataset.parent ?? ''));
+      });
       this.edgeSvgEl.querySelectorAll<SVGElement>('.om-edge[data-from]').forEach((p) => {
         p.classList.toggle('in-branch', !!branch && !!p.dataset.from && branch.has(p.dataset.from));
       });
@@ -1748,6 +2042,11 @@ export class MindFileView extends FileView {
       this.outlineEl.toggleClass('is-search-dim', searching);
       this.outlineEl.toggleClass('is-focus', !!branch);
       this.outlineEl.querySelectorAll<HTMLElement>('.om-ol-row').forEach(mark);
+      this.outlineEl.querySelectorAll<HTMLElement>('.om-ol-summary').forEach((el) => {
+        el.toggleClass('is-search-hit', hits.has(el.dataset.parent ?? ''));
+        el.toggleClass('in-branch', !!branch && branch.has(el.dataset.parent ?? ''));
+        el.toggleClass('is-ancestor', ancestors.has(el.dataset.parent ?? ''));
+      });
     }
   }
 
@@ -1838,6 +2137,7 @@ export class MindFileView extends FileView {
         underline: node.underline,
         highlight: node.highlight,
         note: !!node.note,
+        link: !!node.link,
       });
       if (this.selectedIds.has(f.id)) el.addClass('is-selected');
       if (this.selectedId === f.id) el.addClass('is-primary');
@@ -1907,6 +2207,7 @@ export class MindFileView extends FileView {
         parent: this.edgeSvgEl,
       });
     }
+    this.renderSummaries(layout);
     this.applyHighlightState();
 
     // 布局刚变，必须同步生效，走下一帧会闪一下错位
@@ -2194,6 +2495,30 @@ export class MindFileView extends FileView {
     const prevScrollTop = this.outlineEl.scrollTop;
     this.outlineEl.empty();
     const rows = flattenVisible(this.doc);
+    // 概要行要等被覆盖的最后一个子节点的整棵子树画完再显示：按「挂在哪个节点行之后」建表
+    const summaryAfter = new Map<string, { parentId: string; id: string; text: string }[]>();
+    const allRows = flattenAll(this.doc);
+    const indexOf = new Map(allRows.map((r, i) => [r.id, i]));
+    for (const parent of allRows) {
+      const node = findNode(this.doc.root, parent.id);
+      if (!node?.summaries?.length) continue;
+      for (const sm of effectiveSummaries(node)) {
+        const range = summaryRange(node, sm);
+        const start = range ? indexOf.get(node.children[range.to].id) : undefined;
+        if (start === undefined) continue;
+        let end = start;
+        while (end + 1 < allRows.length && allRows[end + 1].depth > allRows[start].depth) end += 1;
+        if (!allRows[start].hasChildren) {
+          // 可见行列表里可能不含折叠隐藏的子树，按可见行重新定位
+          const vis = rows.findIndex((r) => r.id === allRows[end].id);
+          if (vis < 0) continue;
+        }
+        const key = allRows[end].id;
+        const list = summaryAfter.get(key) ?? [];
+        list.push({ parentId: node.id, id: sm.id, text: sm.text });
+        summaryAfter.set(key, list);
+      }
+    }
     for (const f of rows) {
       const row = this.outlineEl.createDiv({ cls: 'om-ol-row' });
       row.dataset.id = f.id;
@@ -2264,12 +2589,28 @@ export class MindFileView extends FileView {
       text.dataset.id = f.id;
       text.spellcheck = false;
       text.setText(f.text.length === 0 ? '' : f.text);
+      if (f.link) {
+        const mark = row.createEl('button', {
+          cls: 'om-ol-link',
+          attr: { type: 'button', title: t('打开链接', 'Open link'), 'aria-label': t('链接', 'Link') },
+        });
+        mark.appendChild(icon('link', 'om-note-ic'));
+      }
       if (f.note) {
         const mark = row.createEl('button', {
           cls: 'om-ol-note',
           attr: { type: 'button', title: t('查看备注', 'View note'), 'aria-label': t('备注', 'Note') },
         });
         mark.appendChild(icon('note', 'om-note-ic'));
+      }
+      // 概要：显示在被覆盖的最后一个子节点的整棵子树之后（见上面的 summaryAfter）
+      for (const sm of summaryAfter.get(f.id) ?? []) {
+        const sr = this.outlineEl.createDiv({ cls: 'om-ol-summary' });
+        sr.dataset.parent = sm.parentId;
+        sr.dataset.id = sm.id;
+        sr.style.paddingLeft = `${8 + (f.depth + 1) * OUTLINE_INDENT}px`;
+        sr.createSpan({ cls: 'om-ol-summary-bracket', text: '⟿' });
+        sr.createSpan({ cls: 'om-ol-summary-text', text: sm.text });
       }
     }
     this.applyHighlightState();
@@ -2705,6 +3046,9 @@ export class MindFileView extends FileView {
       target.closest('.om-node-input') ||
       target.closest('.om-quick') ||
       target.closest('.om-note') ||
+      target.closest('.om-link') ||
+      target.closest('.om-summary') ||
+      target.closest('.om-link') ||
       target.closest('.om-fork-hit')
     ) {
       return;
@@ -3040,6 +3384,40 @@ export class MindFileView extends FileView {
             .onClick(() => this.commit(setNote(this.doc, id, null))),
         );
       }
+      menu.addItem((item) =>
+        item
+          .setTitle(node.link ? t('编辑链接…', 'Edit link…') : t('添加链接…', 'Add link…'))
+          .setIcon('link')
+          .onClick(() => this.openLinkEditor(id)),
+      );
+      if (node.link) {
+        menu.addItem((item) =>
+          item
+            .setTitle(t('清除链接', 'Remove link'))
+            .setIcon('unlink')
+            .onClick(() => this.commit(setLink(this.doc, id, null))),
+        );
+      }
+      menu.addItem((item) =>
+        item
+          .setTitle(t('复制节点链接', 'Copy node link'))
+          .setIcon('link-2')
+          .onClick(() => this.copyNodeLink(id)),
+      );
+      menu.addSeparator();
+      // 概要：多选同级节点覆盖选区；单选有 ≥2 个子节点时覆盖全部子节点
+      const canSummary = this.summaryCandidate() !== null;
+      menu.addItem((item) =>
+        item
+          .setTitle(
+            multi
+              ? t('为所选节点添加概要', 'Add summary for selection')
+              : t('为子节点添加概要', 'Add summary for children'),
+          )
+          .setIcon('braces')
+          .setDisabled(!canSummary)
+          .onClick(() => this.addSummaryAction()),
+      );
       menu.addSeparator();
       menu.addItem((item) =>
         item
@@ -3529,6 +3907,7 @@ export class MindFileView extends FileView {
     next: MindDoc,
     opts: { coalesce?: string; render?: boolean; skipUndoPush?: boolean } = {},
   ): void {
+    next = pruneSummaries(next);
     if (next === this.doc) return;
     const prevRootText = this.doc.root.text;
     // 同一编辑会话内（token 相同）的连续文本修改合并为一步撤销；

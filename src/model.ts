@@ -25,8 +25,27 @@ export interface MindNode {
   highlight?: HighlightColor;
   /** 节点备注（可选，纯文本，可多行）；导图上只显示一个小标记 */
   note?: string;
+  /** 跳转链接（可选）：网址、笔记路径或 `x.mind#节点id`；导图上显示小链图标 */
+  link?: string;
+  /** 子节点概要：给连续的若干个子节点加一段括注文字 */
+  summaries?: NodeSummary[];
   children: MindNode[];
 }
+
+/** 概要：覆盖 parent 的 children 中从 fromId 到 toId（含）的连续区间 */
+export interface NodeSummary {
+  id: string;
+  fromId: string;
+  toId: string;
+  text: string;
+}
+
+/** 概要文字最大长度（字符） */
+export const MAX_SUMMARY_LENGTH = 200;
+/** 链接最大长度（字符） */
+export const MAX_LINK_LENGTH = 2000;
+/** Markdown 导出里概要行的前缀标记（导入时识别还原） */
+export const SUMMARY_MARK = '⟦概要⟧';
 
 /** 备注最大长度（字符），超出部分截断 */
 export const MAX_NOTE_LENGTH = 20000;
@@ -104,8 +123,157 @@ function sanitizeNode(raw: unknown, seen: Set<string>): MindNode {
     const note = obj.note.replace(/\r\n?/g, '\n').trim().slice(0, MAX_NOTE_LENGTH);
     if (note) node.note = note;
   }
+  if (typeof obj.link === 'string') {
+    const link = obj.link.trim().slice(0, MAX_LINK_LENGTH);
+    if (link) node.link = link;
+  }
+  if (Array.isArray(obj.summaries)) {
+    const ids = new Set(children.map((c) => c.id));
+    const summaries: NodeSummary[] = [];
+    for (const raw of obj.summaries) {
+      if (!raw || typeof raw !== 'object') continue;
+      const o = raw as Record<string, unknown>;
+      const fromId = typeof o.fromId === 'string' ? o.fromId : '';
+      const toId = typeof o.toId === 'string' ? o.toId : '';
+      const text = typeof o.text === 'string' ? o.text.trim().slice(0, MAX_SUMMARY_LENGTH) : '';
+      if (!ids.has(fromId) || !ids.has(toId) || !text) continue;
+      summaries.push({ id: typeof o.id === 'string' && o.id ? o.id : generateId(), fromId, toId, text });
+    }
+    if (summaries.length) node.summaries = summaries;
+  }
   return node;
 }
+
+// ---------------------------------------------------------------------------
+// 概要 / 链接
+// ---------------------------------------------------------------------------
+
+/** 概要在当前子节点顺序下的起止下标；端点已不是该节点的子节点时返回 null */
+export function summaryRange(parent: MindNode, summary: NodeSummary): { from: number; to: number } | null {
+  const from = parent.children.findIndex((c) => c.id === summary.fromId);
+  const to = parent.children.findIndex((c) => c.id === summary.toId);
+  if (from < 0 || to < 0) return null;
+  return { from: Math.min(from, to), to: Math.max(from, to) };
+}
+
+/** 当前仍有效的概要（按子节点顺序） */
+export function effectiveSummaries(parent: MindNode): NodeSummary[] {
+  return (parent.summaries ?? []).filter((s) => summaryRange(parent, s) !== null);
+}
+
+/** 丢掉端点已不存在的概要（节点被删除 / 移走后） */
+export function pruneSummaries(doc: MindDoc): MindDoc {
+  let changed = false;
+  const walk = (node: MindNode): void => {
+    if (node.summaries) {
+      const kept = effectiveSummaries(node);
+      if (kept.length !== node.summaries.length) {
+        changed = true;
+        if (kept.length) node.summaries = kept;
+        else delete node.summaries;
+      }
+    }
+    for (const c of node.children) walk(c);
+  };
+  const next = cloneDoc(doc);
+  walk(next.root);
+  return changed ? next : doc;
+}
+
+export interface SummaryRangeCheck {
+  parentId: string | null;
+  fromId: string;
+  toId: string;
+  overlap: boolean;
+}
+
+/** 检查两个节点能否加概要：须同一个父节点、且区间不与已有概要重叠 */
+export function checkSummaryRange(doc: MindDoc, firstId: string, lastId: string): SummaryRangeCheck | null {
+  const parent = findParent(doc.root, firstId);
+  if (!parent) return null;
+  const parentId = parent.id;
+  const a = parent.children.findIndex((c) => c.id === firstId);
+  const b = parent.children.findIndex((c) => c.id === lastId);
+  if (a < 0 || b < 0) return null;
+  const from = Math.min(a, b);
+  const to = Math.max(a, b);
+  const overlap = effectiveSummaries(parent).some((s) => {
+    const r = summaryRange(parent, s);
+    if (!r) return false;
+    return r.from <= to && from <= r.to;
+  });
+  return {
+    parentId,
+    fromId: parent.children[from].id,
+    toId: parent.children[to].id,
+    overlap,
+  };
+}
+
+/** 新建概要（调用方先用 checkSummaryRange 校验；文字为空时立即进入编辑） */
+export function addSummary(doc: MindDoc, parentId: string, fromId: string, toId: string, text: string, id: string): MindDoc {
+  const next = cloneDoc(doc);
+  const parent = findNode(next.root, parentId);
+  if (!parent) return doc;
+  const cleaned = text.trim().slice(0, MAX_SUMMARY_LENGTH);
+  if (!cleaned) return doc;
+  const summary: NodeSummary = { id, fromId, toId, text: cleaned };
+  parent.summaries = [...effectiveSummaries(parent), summary];
+  return next;
+}
+
+export function setSummaryText(doc: MindDoc, parentId: string, summaryId: string, text: string): MindDoc {
+  const parent = findNode(doc.root, parentId);
+  if (!parent?.summaries) return doc;
+  const cleaned = text.trim().slice(0, MAX_SUMMARY_LENGTH);
+  const current = parent.summaries.find((s) => s.id === summaryId);
+  if (!current) return doc;
+  if (current.text === cleaned) return doc;
+  const next = cloneDoc(doc);
+  const np = findNode(next.root, parentId);
+  if (!np?.summaries) return doc;
+  if (cleaned) {
+    const s = np.summaries.find((x) => x.id === summaryId);
+    if (s) s.text = cleaned;
+  } else {
+    np.summaries = np.summaries.filter((s) => s.id !== summaryId);
+    if (!np.summaries.length) delete np.summaries;
+  }
+  return next;
+}
+
+export function removeSummary(doc: MindDoc, parentId: string, summaryId: string): MindDoc {
+  const parent = findNode(doc.root, parentId);
+  if (!parent?.summaries?.some((s) => s.id === summaryId)) return doc;
+  const next = cloneDoc(doc);
+  const np = findNode(next.root, parentId);
+  if (!np?.summaries) return doc;
+  np.summaries = np.summaries.filter((s) => s.id !== summaryId);
+  if (!np.summaries.length) delete np.summaries;
+  return next;
+}
+
+/** 设置节点链接（null 删除） */
+export function setLink(doc: MindDoc, id: string, link: string | null): MindDoc {
+  const current = findNode(doc.root, id);
+  if (!current) return doc;
+  const cleaned = (link ?? '').trim().slice(0, MAX_LINK_LENGTH);
+  if ((current.link ?? '') === cleaned) return doc;
+  const next = cloneDoc(doc);
+  const node = findNode(next.root, id);
+  if (!node) return doc;
+  if (cleaned) node.link = cleaned;
+  else delete node.link;
+  return next;
+}
+
+/** 解析节点链接：`x.mind#节点id` → { file, node }；其他返回 null */
+export function parseNodeLink(link: string): { file: string; node: string } | null {
+  const m = link.match(/^(.+?\.mind)#([A-Za-z0-9_-]{5,})$/);
+  if (!m) return null;
+  return { file: m[1], node: m[2] };
+}
+
 
 export function parseMind(text: string): ParseResult {
   const trimmed = text.trim();
@@ -204,6 +372,7 @@ export interface FlatNode {
   underline?: boolean;
   highlight?: HighlightColor;
   note?: string;
+  link?: string;
 }
 
 export function flattenVisible(doc: MindDoc): FlatNode[] {
@@ -223,6 +392,7 @@ export function flattenVisible(doc: MindDoc): FlatNode[] {
       underline: node.underline,
       highlight: node.highlight,
       note: node.note,
+      link: node.link,
     });
     if (node.collapsed !== true) {
       for (const c of node.children) walk(c, depth + 1, node.id);
@@ -250,6 +420,7 @@ export function flattenAll(doc: MindDoc): FlatNode[] {
       underline: node.underline,
       highlight: node.highlight,
       note: node.note,
+      link: node.link,
     });
     for (const c of node.children) walk(c, depth + 1, node.id);
   };

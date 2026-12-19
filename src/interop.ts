@@ -3,8 +3,8 @@
 // 原则：`.mind` 是唯一权威源；外部格式只做一次性的导入 / 导出快照。
 // 目前支持：Markdown 大纲（双向）、OPML（双向）、FreeMind .mm（双向）、Mermaid mindmap（只导出）。
 
-import { MIND_FORMAT, MIND_VERSION, createNode } from './model.ts';
-import type { MindDoc, MindNode } from './model.ts';
+import { MIND_FORMAT, MIND_VERSION, SUMMARY_MARK, createNode, effectiveSummaries, summaryRange } from './model.ts';
+import type { MindDoc, MindNode, NodeSummary } from './model.ts';
 
 export class InteropError extends Error {}
 
@@ -14,6 +14,10 @@ interface InNode {
   done?: boolean;
   /** 节点备注（纯文本） */
   note?: string;
+  /** 跳转链接 */
+  link?: string;
+  /** 概要（按子节点下标区间，转成 MindNode 时再换成 id） */
+  summaries?: { from: number; to: number; text: string }[];
   children: InNode[];
 }
 
@@ -21,8 +25,27 @@ function toMindNode(n: InNode): MindNode {
   const node = createNode(n.text);
   if (n.done) node.done = true;
   if (n.note) node.note = n.note;
+  if (n.link) node.link = n.link;
   node.children = n.children.map(toMindNode);
+  if (n.summaries?.length) {
+    const summaries = n.summaries
+      .filter((sm) => node.children[sm.from] && node.children[sm.to])
+      .map((sm) => ({
+        id: createNode('').id,
+        fromId: node.children[sm.from].id,
+        toId: node.children[sm.to].id,
+        text: sm.text,
+      }));
+    if (summaries.length) node.summaries = summaries;
+  }
   return node;
+}
+
+/** 列表项文字是 `[文字](链接)` 时拆出链接 */
+function splitMarkdownLink(text: string): { text: string; link: string } | null {
+  const m = text.match(/^\[(.+)\]\(([^)\s]+)\)$/);
+  if (!m) return null;
+  return { text: m[1].trim(), link: m[2] };
 }
 
 function finish(top: InNode[]): MindDoc {
@@ -47,17 +70,25 @@ export function exportMarkdown(doc: MindDoc): string {
   lines.push(`# ${rootText}`);
 
   const walk = (node: MindNode, depth: number): void => {
-    for (const c of node.children) {
+    const summaries = effectiveSummaries(node)
+      .map((sm) => ({ sm, range: summaryRange(node, sm) }))
+      .filter((x): x is { sm: NodeSummary; range: { from: number; to: number } } => x.range !== null);
+    node.children.forEach((c, index) => {
       const indent = '  '.repeat(Math.max(0, depth - 1));
       const task = c.done === true ? '[x] ' : '';
       const text = plainText(c.text);
-      lines.push(`${indent}- ${task}${text}`);
+      // 带链接的节点写成 Markdown 链接，导入时还原
+      lines.push(c.link ? `${indent}- ${task}[${text}](${c.link})` : `${indent}- ${task}${text}`);
       // 备注写成紧随其后的缩进引用块（一行一条），不会被当成子节点
       if (c.note) {
         for (const nl of c.note.split('\n')) lines.push(`${indent}  > ${nl}`);
       }
       walk(c, depth + 1);
-    }
+      // 概要紧跟它覆盖的最后一个子节点之后，写在子节点同级，用标记前缀识别
+      for (const x of summaries) {
+        if (x.range.to === index) lines.push(`${indent}- ${SUMMARY_MARK} ${plainText(x.sm.text)}`);
+      }
+    });
   };
   walk(doc.root, 1);
 
@@ -69,6 +100,8 @@ interface MdItem {
   text: string;
   done?: boolean;
   note?: string;
+  link?: string;
+  isSummary?: boolean;
 }
 
 const MD_QUOTE_RE = /^(\s*)>\s?(.*)$/;
@@ -124,6 +157,8 @@ export function importMarkdown(markdown: string): MindDoc {
     if (b) {
       const indent = b[1].replace(/\t/g, '  ').length;
       let text = b[2].trim();
+      const isSummary = text.startsWith(SUMMARY_MARK);
+      if (isSummary) text = text.slice(SUMMARY_MARK.length).trim();
       let done: boolean | undefined;
       const t = text.match(MD_TASK_RE);
       if (t) {
@@ -131,7 +166,9 @@ export function importMarkdown(markdown: string): MindDoc {
         if (t[1] !== ' ') done = true;
       }
       const level = (lastHeadingLevel || 0) + 1 + Math.floor(indent / 2);
-      items.push({ level, text, done });
+      const link = splitMarkdownLink(text);
+      if (link) items.push({ level, text: link.text, link: link.link });
+      else items.push({ level, text, done, isSummary });
       continue;
     }
   }
@@ -144,19 +181,33 @@ export function importMarkdown(markdown: string): MindDoc {
   const top: InNode[] = [];
   const stack: { level: number; node: InNode }[] = [];
   for (const it of items) {
+    while (stack.length > 0 && stack[stack.length - 1].level >= it.level) {
+      stack.pop();
+    }
+    const parent = stack.length > 0 ? stack[stack.length - 1].node : null;
+    // 概要行：挂到父节点上，覆盖从上一个概要之后到当前最后一个子节点
+    if (it.isSummary) {
+      if (parent && it.text && parent.children.length > 0) {
+        const prev = parent.summaries ?? [];
+        const from = prev.length ? prev[prev.length - 1].to + 1 : 0;
+        const to = parent.children.length - 1;
+        if (from <= to) {
+          parent.summaries = [...prev, { from, to, text: it.text }];
+        }
+      }
+      continue;
+    }
     const node: InNode = {
       text: it.text,
       children: [],
     };
     if (it.done) node.done = true;
     if (it.note) node.note = it.note;
-    while (stack.length > 0 && stack[stack.length - 1].level >= it.level) {
-      stack.pop();
-    }
+    if (it.link) node.link = it.link;
     if (stack.length === 0) {
       top.push(node);
     } else {
-      stack[stack.length - 1].node.children.push(node);
+      parent!.children.push(node);
     }
     stack.push({ level: it.level, node });
   }
@@ -290,6 +341,7 @@ function readNested(
   tagName: string,
   pickText: (attrs: Record<string, string>) => string,
   pickNote?: (attrs: Record<string, string>) => string,
+  pickExtra?: (attrs: Record<string, string>) => { link?: string; summaries?: string },
 ): MindDoc {
   const want = tagName.toLowerCase();
   const top: InNode[] = [];
@@ -309,6 +361,17 @@ function readNested(
       children: [],
     };
     if (note) node.note = note;
+    const extra = pickExtra?.(tag.attrs);
+    if (extra?.link) node.link = extra.link;
+    if (extra?.summaries) {
+      // `_summary="起-止:文字|起-止:文字"`，下标按子节点顺序
+      node.summaries = [];
+      for (const part of extra.summaries.split('|')) {
+        const m = part.match(/^(\d+)-(\d+):(.*)$/);
+        if (m) node.summaries.push({ from: Number(m[1]), to: Number(m[2]), text: m[3] });
+      }
+      if (!node.summaries.length) delete node.summaries;
+    }
     if (stack.length > 0) stack[stack.length - 1].children.push(node);
     else top.push(node);
     if (!tag.selfClosing) stack.push(node);
@@ -337,11 +400,19 @@ export function exportOpml(doc: MindDoc): string {
     const note = node.note
       ? ` _note="${escapeXmlAttr(node.note.replace(/\n/g, '\u0001')).replace(/\u0001/g, '&#10;')}"`
       : '';
+    const link = node.link ? ` url="${escapeXmlAttr(node.link)}"` : '';
+    // 概要用私有属性按子节点下标记录：`_summary="起-止:文字|…"`
+    const sm = effectiveSummaries(node)
+      .map((x) => ({ x, r: summaryRange(node, x) }))
+      .filter((y): y is { x: NodeSummary; r: { from: number; to: number } } => y.r !== null)
+      .map((y) => `${y.r.from}-${y.r.to}:${y.x.text}`)
+      .join('|');
+    const summary = sm ? ` _summary="${escapeXmlAttr(sm)}"` : '';
     if (node.children.length === 0) {
-      lines.push(`${indent}<outline text="${text}"${note}/>`);
+      lines.push(`${indent}<outline text="${text}"${note}${link}${summary}/>`);
       return;
     }
-    lines.push(`${indent}<outline text="${text}"${note}>`);
+    lines.push(`${indent}<outline text="${text}"${note}${link}${summary}>`);
     for (const c of node.children) walk(c, depth + 1);
     lines.push(`${indent}</outline>`);
   };
@@ -358,6 +429,7 @@ export function importOpml(opml: string): MindDoc {
     'outline',
     (attrs) => attrs.text ?? attrs._text ?? attrs.title ?? '',
     (attrs) => attrs._note ?? '',
+    (attrs) => ({ link: attrs.url ?? undefined, summaries: attrs._summary ?? undefined }),
   );
 }
 
@@ -372,11 +444,12 @@ export function exportFreeMind(doc: MindDoc): string {
   const walk = (node: MindNode, depth: number): void => {
     const indent = '  '.repeat(depth);
     const text = escapeXmlAttr(plainText(node.text) || '');
+    const link = node.link ? ` LINK="${escapeXmlAttr(node.link)}"` : '';
     if (node.children.length === 0) {
-      lines.push(`${indent}<node TEXT="${text}"/>`);
+      lines.push(`${indent}<node TEXT="${text}"${link}/>`);
       return;
     }
-    lines.push(`${indent}<node TEXT="${text}">`);
+    lines.push(`${indent}<node TEXT="${text}"${link}>`);
     for (const c of node.children) walk(c, depth + 1);
     lines.push(`${indent}</node>`);
   };
@@ -387,9 +460,13 @@ export function exportFreeMind(doc: MindDoc): string {
 }
 
 export function importFreeMind(mm: string): MindDoc {
-  return readNested(mm, 'node', (attrs) => {
-    return attrCI(attrs, 'TEXT') ?? '';
-  });
+  return readNested(
+    mm,
+    'node',
+    (attrs) => attrCI(attrs, 'TEXT') ?? '',
+    undefined,
+    (attrs) => ({ link: attrCI(attrs, 'LINK') ?? undefined }),
+  );
 }
 
 // ---------------------------------------------------------------------------

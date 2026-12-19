@@ -1981,6 +1981,14 @@ button.om-icon-item svg {
   opacity: 0.22;
 }
 
+.om-world.is-search-dim .om-summary:not(.is-search-hit) {
+  opacity: 0.22;
+}
+
+.om-world.is-search-dim .om-summary-svg {
+  opacity: 0.16;
+}
+
 .om-world.is-search-dim .om-edge {
   opacity: 0.16;
 }
@@ -2005,6 +2013,18 @@ button.om-icon-item svg {
 
 .om-world.is-focus .om-node:not(.in-branch):not(.is-ancestor) {
   opacity: 0.1;
+}
+
+.om-world.is-focus .om-summary:not(.in-branch):not(.is-ancestor) {
+  opacity: 0.1;
+}
+
+.om-world.is-focus .om-summary.is-ancestor {
+  opacity: 0.5;
+}
+
+.om-world.is-focus .om-summary-bracket:not(.in-branch) {
+  opacity: 0.06;
 }
 
 .om-world.is-focus .om-node.is-ancestor {
@@ -2062,7 +2082,8 @@ button.om-dock-btn.om-branch-scope-btn.is-active {
 }
 
 /* ---------------- 节点备注：小便签标记 + 编辑浮层 ---------------- */
-.om-root button.om-note {
+.om-root button.om-note,
+.om-root button.om-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2081,8 +2102,11 @@ button.om-dock-btn.om-branch-scope-btn.is-active {
 }
 
 .om-root button.om-note:hover,
+.om-root button.om-link:hover,
 .om-node.is-selected button.om-note,
-.om-node.is-primary button.om-note {
+.om-node.is-selected button.om-link,
+.om-node.is-primary button.om-note,
+.om-node.is-primary button.om-link {
   opacity: 1;
   background: var(--om-accent-softer);
   color: var(--om-accent);
@@ -2093,7 +2117,8 @@ button.om-dock-btn.om-branch-scope-btn.is-active {
   height: 14px;
 }
 
-button.om-ol-note {
+button.om-ol-note,
+button.om-ol-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2202,4 +2227,98 @@ button.om-ol-note:hover {
 .om-embed-error {
   color: var(--text-error);
   font-size: var(--font-ui-small);
+}
+
+/* ---------- 概要 ---------- */
+.om-summary-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.om-summary-svg path {
+  stroke: var(--om-border);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.om-summaries {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.om-summary {
+  position: absolute;
+  pointer-events: auto;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 160px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: var(--om-node-size);
+  line-height: 1.4;
+  color: var(--om-text-muted);
+  background: transparent;
+  cursor: pointer;
+  white-space: pre-wrap;
+  word-break: break-word;
+  transition: opacity 0.15s ease, background 0.12s ease, color 0.12s ease;
+}
+.om-summary.is-left {
+  transform: translate(-100%, -50%);
+}
+.om-summary:hover {
+  color: var(--om-text);
+  background: var(--om-row-hover);
+}
+.om-ol-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-top: 2px;
+  padding-bottom: 4px;
+  font-size: var(--om-node-size);
+  line-height: 1.5;
+  color: var(--om-text-muted);
+  cursor: pointer;
+  transition: opacity 0.15s ease, color 0.12s ease;
+}
+.om-ol-summary:hover {
+  color: var(--om-text);
+}
+.om-ol-summary-bracket {
+  font-size: 0.9em;
+  opacity: 0.7;
+}
+.om-outline.is-search-dim .om-ol-summary:not(.is-search-hit) {
+  opacity: 0.22;
+}
+.om-outline.is-focus .om-ol-summary:not(.in-branch):not(.is-ancestor) {
+  opacity: 0.1;
+}
+.om-outline.is-focus .om-ol-summary.is-ancestor {
+  opacity: 0.5;
+}
+
+/* ---------- 链接 / 概要单行编辑浮层 ---------- */
+.om-line-pop {
+  width: 300px;
+}
+.om-line-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--om-border);
+  border-radius: 6px;
+  background: var(--om-surface);
+  color: var(--om-text);
+  font-size: var(--font-ui-small);
+}
+.om-line-input:focus {
+  outline: none;
+  border-color: var(--om-accent);
+  box-shadow: 0 0 0 2px var(--om-accent-softer);
 }

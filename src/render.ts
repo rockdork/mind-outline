@@ -1,7 +1,7 @@
 // 导图渲染工具：只做 DOM / SVG 产出，不含业务状态。
 // 模型布局在 model.ts，这里负责把布局画出来，以及导出 SVG / PNG。
 
-import { cloneDoc, layoutTree, type EdgeStyle, type LayoutResult, type MindDoc, type MindNode, type NodeSize } from './model.ts';
+import { cloneDoc, effectiveSummaries, layoutTree, summaryRange, type EdgeStyle, type LayoutResult, type MindDoc, type MindNode, type NodeSize } from './model.ts';
 import {
   NODE_ICON_GAP,
   NODE_ICON_SIZE,
@@ -112,6 +112,8 @@ export interface NodeElParams {
   highlight?: string;
   /** 有备注时在文字后显示一个小标记按钮 */
   note?: boolean;
+  /** 有链接时在文字后显示一个小链图标按钮 */
+  link?: boolean;
 }
 
 /** 备注标记尺寸（导图 DOM 与导出图一致） */
@@ -147,6 +149,16 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   const reserve = hasIcon ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
   span.setCssStyles({ maxWidth: `${TEXT_MAX_WIDTH - reserve}px` });
   body.appendChild(span);
+  if (p.link) {
+    // 链接标记：点击跳转
+    const mark = createEl('button', {
+      cls: 'om-link',
+      attr: { type: 'button', 'aria-label': t('链接', 'Link'), title: t('打开链接', 'Open link') },
+    });
+    mark.dataset.quick = 'link';
+    mark.appendChild(icon('link', 'om-link-ic'));
+    body.appendChild(mark);
+  }
   if (p.note) {
     // 备注标记：默认低调，悬浮 / 选中时提亮；点击打开备注编辑
     node.classList.add('has-note');
@@ -555,6 +567,79 @@ export function measureExpandedLayout(doc: MindDoc): {
   return { layout, doc: expanded, fontFamily };
 }
 
+/** 概要括注的几何：贴着被覆盖子树的外侧边缘，上下端取子树的上下边界 */
+export interface SummaryGeometry {
+  parentId: string;
+  summaryId: string;
+  text: string;
+  /** 子节点在父节点的哪一侧 */
+  right: boolean;
+  /** 括线所在 x */
+  x: number;
+  top: number;
+  bottom: number;
+}
+
+export const SUMMARY_GAP = 10;
+export const SUMMARY_ARM = 6;
+export const SUMMARY_LABEL_GAP = 8;
+export const SUMMARY_LABEL_MAX_WIDTH = 160;
+
+export function summaryGeometries(doc: MindDoc, layout: LayoutResult): SummaryGeometry[] {
+  const out: SummaryGeometry[] = [];
+  const subtree = (id: string): string[] => {
+    const ids: string[] = [];
+    const stack = [id];
+    while (stack.length) {
+      const cur = stack.pop()!;
+      ids.push(cur);
+      const box = layout.boxes.get(cur);
+      if (!box) continue;
+      // 子节点关系从布局边取，避免再遍历整棵树
+      for (const e of layout.edges) if (e.fromId === cur) stack.push(e.toId);
+    }
+    return ids;
+  };
+  for (const parent of layout.boxes.values()) {
+    const node = doc.root.id === parent.id ? doc.root : findNodeById(doc.root, parent.id);
+    if (!node?.summaries?.length) continue;
+    for (const sm of effectiveSummaries(node)) {
+      const range = summaryRange(node, sm);
+      if (!range) continue;
+      const ids = node.children.slice(range.from, range.to + 1).flatMap((c) => subtree(c.id));
+      const boxes = ids.map((id) => layout.boxes.get(id)).filter((b): b is NonNullable<typeof b> => !!b);
+      if (!boxes.length) continue;
+      const parentBox = layout.boxes.get(parent.id);
+      if (!parentBox) continue;
+      const parentCx = parentBox.x + parentBox.width / 2;
+      const right = boxes.every((b) => b.x >= parentCx);
+      const top = Math.min(...boxes.map((b) => b.y));
+      const bottom = Math.max(...boxes.map((b) => b.y + b.height));
+      const x = right
+        ? Math.max(...boxes.map((b) => b.x + b.width)) + SUMMARY_GAP
+        : Math.min(...boxes.map((b) => b.x)) - SUMMARY_GAP;
+      out.push({ parentId: parent.id, summaryId: sm.id, text: sm.text, right, x, top, bottom });
+    }
+  }
+  return out;
+}
+
+function findNodeById(root: MindNode, id: string): MindNode | null {
+  if (root.id === id) return root;
+  for (const c of root.children) {
+    const hit = findNodeById(c, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** 概要括线 path（两侧通用） */
+export function summaryBracketPath(g: SummaryGeometry): string {
+  const arm = g.right ? SUMMARY_ARM : -SUMMARY_ARM;
+  const x0 = g.right ? g.x - SUMMARY_GAP + 2 : g.x + SUMMARY_GAP - 2;
+  return `M${x0} ${g.top} L${g.x + arm} ${g.top} L${g.x + arm} ${g.bottom} L${x0} ${g.bottom}`;
+}
+
 export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: ExportTheme, pad = 24): string {
   const nodeFont = theme.fontSize ?? NODE_FONT_SIZE;
   const rootFont = theme.rootFontSize ?? ROOT_FONT_SIZE;
@@ -562,14 +647,32 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
   const family = theme.fontFamily
     ? `${theme.fontFamily}, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`
     : EXPORT_FAMILY;
-  const w = Math.ceil(layout.width + pad * 2);
+  // 概要括注可能超出布局右 / 左边界，先算出来给画布留位
+  const geos = summaryGeometries(doc, layout);
+  const summaryFont = `${nodeFont}px ${family}`;
+  const summaryLines = new Map<string, string[]>();
+  let extraRight = 0;
+  let extraLeft = 0;
+  for (const g of geos) {
+    const lines = wrapTextLines(g.text, SUMMARY_LABEL_MAX_WIDTH, summaryFont);
+    summaryLines.set(g.summaryId, lines);
+    const lw = Math.max(...lines.map((l) => measureTextWidth(l || ' ', summaryFont)));
+    const need = g.right
+      ? g.x + SUMMARY_ARM + SUMMARY_LABEL_GAP + lw - layout.width
+      : -g.x + SUMMARY_ARM + SUMMARY_LABEL_GAP + lw;
+    if (g.right) extraRight = Math.max(extraRight, need + pad);
+    else extraLeft = Math.max(extraLeft, need + pad);
+  }
+  extraRight = Math.max(0, Math.ceil(extraRight));
+  extraLeft = Math.max(0, Math.ceil(extraLeft));
+  const w = Math.ceil(layout.width + pad * 2 + extraRight + extraLeft);
   const h = Math.ceil(layout.height + pad * 2);
   const parts: string[] = [];
   parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${family.replace(/"/g, "'")}">`,
   );
   parts.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="${theme.background}"/>`);
-  parts.push(`<g transform="translate(${pad},${pad})">`);
+  parts.push(`<g transform="translate(${pad + extraLeft},${pad})">`);
 
   parts.push('<g fill="none" stroke-linecap="round">');
   const childrenOf = new Map<string, Rect[]>();
@@ -613,6 +716,7 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const iconInner = node?.icon ? nodeIconSvgContent(node.icon) : null;
     const iconReserve = iconInner ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
     const noteReserve = node?.note ? NOTE_SIZE + NOTE_GAP : 0;
+    const linkReserve = node?.link ? NOTE_SIZE + NOTE_GAP : 0;
     if (iconInner) {
       const iy = box.y + (box.height - NODE_ICON_SIZE) / 2;
       parts.push(
@@ -620,7 +724,7 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
       );
     }
     const textLeft = box.x + padX + iconReserve;
-    const textWidth = Math.max(10, box.width - padX * 2 - iconReserve - noteReserve);
+    const textWidth = Math.max(10, box.width - padX * 2 - iconReserve - noteReserve - linkReserve);
     const isBold = node?.bold === true;
     const isItalic = node?.italic === true;
     const isUnderline = node?.underline === true;
@@ -659,12 +763,35 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     parts.push('</text>');
     if (node?.note) {
       // 备注标记：文字右侧的小便签图标（与导图 DOM 同位）
-      const nx = box.x + box.width - padX - NOTE_SIZE;
+      const nx = box.x + box.width - padX - NOTE_SIZE - linkReserve;
       const ny = box.y + (box.height - NOTE_SIZE) / 2;
       parts.push(
         `<svg x="${nx}" y="${ny}" width="${NOTE_SIZE}" height="${NOTE_SIZE}" viewBox="0 0 24 24" fill="none" stroke="${theme.edge}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11l5-5V5a2 2 0 0 0-2-2Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></svg>`,
       );
     }
+    if (node?.link) {
+      const lx = box.x + box.width - padX - NOTE_SIZE;
+      const ly = box.y + (box.height - NOTE_SIZE) / 2;
+      parts.push(
+        `<svg x="${lx}" y="${ly}" width="${NOTE_SIZE}" height="${NOTE_SIZE}" viewBox="0 0 24 24" fill="none" stroke="${theme.edge}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/></svg>`,
+      );
+    }
+  }
+
+  // 概要：外侧括线 + 竖向居中的文字
+  for (const g of geos) {
+    parts.push(`<path d="${summaryBracketPath(g)}" fill="none" stroke="${theme.edge}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`);
+    const lines = summaryLines.get(g.summaryId) ?? [g.text];
+    const lineH = nodeFont * lineHeight;
+    const midY = (g.top + g.bottom) / 2 - ((lines.length - 1) * lineH) / 2;
+    const tx = g.right ? g.x + SUMMARY_ARM + SUMMARY_LABEL_GAP : g.x - SUMMARY_ARM - SUMMARY_LABEL_GAP;
+    parts.push(
+      `<text x="${tx}" y="${midY}" fill="${theme.text}" font-size="${nodeFont}" text-anchor="${g.right ? 'start' : 'end'}" dominant-baseline="central">`,
+    );
+    lines.forEach((line, i) => {
+      parts.push(`<tspan x="${tx}" y="${midY + i * lineH}">${escapeXml(line === '' ? ' ' : line)}</tspan>`);
+    });
+    parts.push('</text>');
   }
 
   parts.push('</g></svg>');

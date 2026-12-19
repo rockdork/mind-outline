@@ -1,8 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createDoc,
+  addSummary,
+  checkSummaryRange,
+  effectiveSummaries,
   parseMind,
+  parseNodeLink,
+  pruneSummaries,
+  removeSummary,
+  setLink,
+  setSummaryText,
+  createDoc,
   serializeMind,
   MindParseError,
   findNode,
@@ -556,3 +564,51 @@ test('布局对单节点文档安全', () => {
 // 防止 TS 未使用告警：引用类型
 const _t: MindNode = createDoc().root;
 void _t;
+
+test('概要：新建 / 改文字 / 删除 / 端点被删后自动清理', () => {
+  let doc = createDoc();
+  for (const text of ['甲', '乙', '丙']) doc = addChild(doc, doc.root.id, text).doc;
+  const [a, b, c] = doc.root.children.map((n) => n.id);
+  const check = checkSummaryRange(doc, b, a);
+  assert.ok(check);
+  assert.equal(check.fromId, a);
+  assert.equal(check.toId, b);
+  assert.equal(check.overlap, false);
+  doc = addSummary(doc, doc.root.id, a, b, '前两项', 's1');
+  assert.deepEqual(effectiveSummaries(doc.root).map((x) => x.id), ['s1']);
+  // 与已有概要重叠的区间不允许
+  assert.equal(checkSummaryRange(doc, b, c)!.overlap, true);
+  assert.equal(checkSummaryRange(doc, c, c)!.overlap, false);
+  doc = setSummaryText(doc, doc.root.id, 's1', '改过的文字');
+  assert.equal(doc.root.summaries![0].text, '改过的文字');
+  doc = setSummaryText(doc, doc.root.id, 's1', '   ');
+  assert.equal(doc.root.summaries, undefined);
+  doc = addSummary(doc, doc.root.id, a, c, '全部', 's2');
+  assert.equal(doc.root.summaries!.length, 1);
+  // 端点被删：pruneSummaries 清掉
+  const raw = structuredClone(doc);
+  raw.root.children = raw.root.children.filter((n) => n.id !== c);
+  assert.equal(pruneSummaries(raw).root.summaries, undefined);
+  doc = removeSummary(doc, doc.root.id, 's2');
+  assert.equal(doc.root.summaries, undefined);
+  // JSON 往返保留概要；端点不合法的概要被丢弃
+  const json = JSON.parse(serializeMind(addSummary(doc, doc.root.id, a, b, '往返', 's3')));
+  json.root.summaries.push({ id: 'bad', fromId: 'nope', toId: b, text: 'x' });
+  const back = parseMind(JSON.stringify(json)).doc;
+  assert.deepEqual(back.root.summaries!.map((x) => x.text), ['往返']);
+});
+
+test('节点链接：设置 / 清除 / 解析 x.mind#id', () => {
+  let doc = createDoc();
+  doc = addChild(doc, doc.root.id, '甲').doc;
+  const id = doc.root.children[0].id;
+  doc = setLink(doc, id, ' https://example.com ');
+  assert.equal(doc.root.children[0].link, 'https://example.com');
+  assert.equal(parseMind(serializeMind(doc)).doc.root.children[0].link, 'https://example.com');
+  doc = setLink(doc, id, null);
+  assert.equal(doc.root.children[0].link, undefined);
+  assert.deepEqual(parseNodeLink('目录/方案.mind#n_abc123'), { file: '目录/方案.mind', node: 'n_abc123' });
+  assert.equal(parseNodeLink('方案.mind'), null);
+  assert.equal(parseNodeLink('https://a.mind#n_ab'), null);
+  assert.deepEqual(parseNodeLink('a/b.mind#n_abc'), { file: 'a/b.mind', node: 'n_abc' });
+});

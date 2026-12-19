@@ -79,6 +79,13 @@ export default class MindPlugin extends Plugin {
 
     addIcon(MIND_ICON_ID, MIND_ICON_SVG);
 
+    // obsidian://mind-outline?file=x.mind&node=节点id：打开导图并定位到节点（「复制节点链接」的协议形式）
+    this.registerObsidianProtocolHandler('mind-outline', (params) => {
+      const file = params.file ?? params.file;
+      if (!file) return;
+      void this.openMindNode(file, params.node ?? null);
+    });
+
     this.registerView(VIEW_TYPE_MIND, (leaf) => new MindFileView(leaf, this));
     this.registerExtensions([MIND_EXTENSION], VIEW_TYPE_MIND);
 
@@ -371,6 +378,23 @@ export default class MindPlugin extends Plugin {
     } catch (e) {
       new Notice(t(`新建失败：${e instanceof Error ? e.message : String(e)}`, `Create failed: ${e instanceof Error ? e.message : String(e)}`));
     }
+  }
+
+  /** 打开某个导图文件并定位到节点（文件未加载完时由视图在加载后补定位） */
+  async openMindNode(path: string, nodeId: string | null): Promise<void> {
+    const normalized = path.replace(/\\/g, '/');
+    const lower = normalized.toLowerCase();
+    const file =
+      this.app.vault.getAbstractFileByPath(normalized) ??
+      this.app.vault.getFiles().find((f) => f.path.toLowerCase().endsWith(`/${lower}`) || f.path.toLowerCase() === lower);
+    if (!(file instanceof TFile)) {
+      new Notice(t(`找不到导图：${path}`, `Mind map not found: ${path}`));
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf(false);
+    await leaf.openFile(file);
+    const view = leaf.view;
+    if (view instanceof MindFileView && nodeId) view.revealWhenReady(nodeId);
   }
 
   // -------------------------------------------------------------------------
