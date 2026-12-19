@@ -8,11 +8,11 @@ import {
   getLanguage,
   normalizePath,
 } from 'obsidian';
-import type { SettingDefinitionItem } from 'obsidian';
+import { Component, type SettingDefinitionItem } from 'obsidian';
 import { resolveLanguage, setLanguage, t } from './i18n';
 import { MIND_EXTENSION, VIEW_TYPE_MIND, MindFileView } from './view';
 import { MIND_ICON_ID, MIND_ICON_SVG } from './icons';
-import { createDoc, serializeMind } from './model';
+import { createDoc, parseMind, serializeMind, type MindDoc } from './model';
 import { FilePickModal, joinVaultPath } from './modals';
 import {
   exportFreeMind,
@@ -23,7 +23,7 @@ import {
   importMarkdown,
   importOpml,
 } from './interop';
-import { downloadBlob } from './render';
+import { buildExportSvg, downloadBlob, measureExpandedLayout } from './render';
 
 type ImportKind = 'markdown' | 'opml' | 'freemind';
 type ExportKind = 'markdown' | 'opml' | 'freemind' | 'mermaid';
@@ -81,6 +81,30 @@ export default class MindPlugin extends Plugin {
 
     this.registerView(VIEW_TYPE_MIND, (leaf) => new MindFileView(leaf, this));
     this.registerExtensions([MIND_EXTENSION], VIEW_TYPE_MIND);
+
+    // 被笔记嵌入（![[x.mind]]）：渲染只读缩略图，点击打开原文件
+    // embedRegistry 未在官方类型里声明，按 Obsidian 实际接口调用
+    const registry = (this.app as unknown as {
+      embedRegistry: {
+        registerExtension: (
+          ext: string,
+          handler: (
+            ctx: {
+              containerEl: HTMLElement;
+              sourcePath: string;
+              displayMode: boolean;
+            },
+            file: TFile,
+            subpath: string,
+          ) => Component,
+        ) => void;
+        unregisterExtension: (ext: string) => void;
+      };
+    }).embedRegistry;
+    registry.registerExtension(MIND_EXTENSION, (ctx, file, _subpath) =>
+      this.buildMindEmbed(file, ctx.containerEl, ctx.sourcePath, ctx.displayMode),
+    );
+    this.register(() => registry.unregisterExtension(MIND_EXTENSION));
 
     this.addRibbonIcon(MIND_ICON_ID, t('新建思维导图', 'New mind map'), () => {
       void this.createNewMind();
@@ -349,6 +373,69 @@ export default class MindPlugin extends Plugin {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // 被笔记嵌入
+  // -------------------------------------------------------------------------
+
+  private buildMindEmbed(
+    file: TFile,
+    el: HTMLElement,
+    sourcePath: string,
+    displayMode: boolean,
+  ): Component {
+    const comp = new Component();
+    // 嵌入框架要求组件带 loadFile()，实际渲染在下面同步完成
+    (comp as unknown as { loadFile: () => void }).loadFile = () => {};
+    const host = document.createElement('div');
+    host.className = 'om-root om-embed';
+    el.appendChild(host);
+    void (async () => {
+      let doc: MindDoc;
+      try {
+        doc = parseMind(await this.app.vault.read(file)).doc;
+      } catch {
+        const err = document.createElement('span');
+        err.className = 'om-embed-error';
+        err.textContent = t('导图解析失败', 'Failed to parse mind map');
+        host.appendChild(err);
+        return;
+      }
+      const { layout, doc: expanded, fontFamily } = measureExpandedLayout(doc);
+      const cs = getComputedStyle(host);
+      const v = (name: string, fallback: string): string =>
+        cs.getPropertyValue(name).trim() || fallback;
+      const baseSize = parseFloat(cs.fontSize) || 16;
+      const theme = {
+        background: v('--om-export-bg', '#ffffff'),
+        edge: v('--om-export-edge', '#9aa0a6'),
+        nodeFill: v('--om-export-node-bg', '#f1f2f4'),
+        nodeStroke: v('--om-export-node-border', '#dfe1e5'),
+        text: v('--om-export-text', '#222222'),
+        rootFill: v('--om-export-root-bg', '#5b6cf5'),
+        rootText: v('--om-export-root-text', '#ffffff'),
+        fontFamily,
+        fontSize: baseSize * 0.9,
+        rootFontSize: baseSize * 0.95,
+        lineHeight: 1.6,
+      };
+      const pad = 12;
+      const svg = buildExportSvg(layout, expanded, theme, pad);
+      const wrap = document.createElement('div');
+      wrap.className = 'om-embed-svg';
+      wrap.innerHTML = svg;
+      host.appendChild(wrap);
+      const svgEl = wrap.querySelector('svg');
+      if (svgEl) {
+        svgEl.removeAttribute('width');
+        svgEl.removeAttribute('height');
+        svgEl.setAttribute('preserveAspectRatio', 'xMidYMin meet');
+      }
+      // 阅读态整块可点打开原文件；行内显示（displayMode=false）不拦截
+      if (displayMode) host.addEventListener('click', () => this.app.workspace.openLinkText(file.path, sourcePath, false));
+    })();
+    return comp;
+  }
+
   /** 设置变化后刷新所有已打开的 .mind 视图（语言、网格开关等） */
   refreshViews(): void {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MIND)) {
@@ -467,4 +554,6 @@ class MindSettingTab extends PluginSettingTab {
       this.plugin.refreshViews();
     }
   }
+
+
 }

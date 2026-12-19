@@ -6,6 +6,7 @@ import {
   createDoc,
   findNode,
   setDone,
+  setNote,
   toggleCollapse,
 } from '../src/model.ts';
 import type { MindDoc } from '../src/model.ts';
@@ -96,6 +97,26 @@ test('Markdown 往返：结构、文字、删除线保留（折叠为视图态�
   const doc = importMarkdown(exportMarkdown(sample()));
   assert.equal(shape(doc), expectedShape);
   assert.equal(findNode(doc.root, doc.root.id)?.collapsed, undefined);
+});
+
+test('备注互操作：Markdown 引用块与 OPML _note 双向保留', () => {
+  let doc = createDoc('根');
+  const a = addChild(doc, doc.root.id, 'A');
+  doc = a.doc;
+  const a1 = addChild(doc, a.nodeId, 'A1');
+  doc = a1.doc;
+  doc = setNote(doc, a.nodeId, '第一行\n第二行');
+  doc = setNote(doc, a1.nodeId, '带 "引号" & <标签>');
+  const md = exportMarkdown(doc);
+  assert.ok(md.includes('- A\n  > 第一行\n  > 第二行\n  - A1'));
+  const back = importMarkdown(md);
+  assert.equal(findNode(back.root, ...(() => { const ids = back.root.children.map((c) => c.id); return [ids[0]] as [string] })())!.note, '第一行\n第二行');
+  assert.equal(back.root.children[0].children[0].note, '带 "引号" & <标签>');
+  const opml = exportOpml(doc);
+  assert.ok(opml.includes('_note="第一行&#10;第二行"'));
+  const fromOpml = importOpml(opml);
+  assert.equal(fromOpml.root.children[0].note, '第一行\n第二行');
+  assert.equal(fromOpml.root.children[0].children[0].note, '带 "引号" & <标签>');
 });
 
 test('Markdown 导入：多级标题、纯列表、frontmatter、代码块', () => {

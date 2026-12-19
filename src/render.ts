@@ -1,7 +1,7 @@
 // 导图渲染工具：只做 DOM / SVG 产出，不含业务状态。
 // 模型布局在 model.ts，这里负责把布局画出来，以及导出 SVG / PNG。
 
-import type { EdgeStyle, LayoutResult, MindDoc, MindNode } from './model.ts';
+import { cloneDoc, layoutTree, type EdgeStyle, type LayoutResult, type MindDoc, type MindNode, type NodeSize } from './model.ts';
 import {
   NODE_ICON_GAP,
   NODE_ICON_SIZE,
@@ -110,7 +110,13 @@ export interface NodeElParams {
   italic?: boolean;
   underline?: boolean;
   highlight?: string;
+  /** 有备注时在文字后显示一个小标记按钮 */
+  note?: boolean;
 }
+
+/** 备注标记尺寸（导图 DOM 与导出图一致） */
+export const NOTE_SIZE = 14;
+export const NOTE_GAP = 6;
 
 export function createNodeEl(p: NodeElParams): HTMLElement {
   const node = createDiv({ cls: 'om-node' });
@@ -141,6 +147,17 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   const reserve = hasIcon ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
   span.setCssStyles({ maxWidth: `${TEXT_MAX_WIDTH - reserve}px` });
   body.appendChild(span);
+  if (p.note) {
+    // 备注标记：默认低调，悬浮 / 选中时提亮；点击打开备注编辑
+    node.classList.add('has-note');
+    const mark = createEl('button', {
+      cls: 'om-note',
+      attr: { type: 'button', 'aria-label': t('备注', 'Note'), title: t('查看备注', 'View note') },
+    });
+    mark.dataset.quick = 'note';
+    mark.appendChild(icon('note', 'om-note-ic'));
+    body.appendChild(mark);
+  }
   node.appendChild(body);
 
   if (p.hasChildren) {
@@ -472,6 +489,72 @@ const EXPORT_HIGHLIGHTS: Record<string, { bg: string; text: string }> = {
   pink: { bg: '#ffc9de', text: '#4a172c' },
 };
 
+// 按全展开态测量并布局（导出、嵌入缩略图共用）。
+// 返回的 doc 是去掉折叠状态的副本，原图不受影响。
+export function measureExpandedLayout(doc: MindDoc): {
+  layout: LayoutResult;
+  doc: MindDoc;
+  fontFamily?: string;
+} {
+  const expanded = cloneDoc(doc);
+  const all: { node: MindNode; depth: number }[] = [];
+  const walk = (node: MindNode, depth: number): void => {
+    delete node.collapsed;
+    all.push({ node, depth });
+    for (const c of node.children) walk(c, depth + 1);
+  };
+  walk(expanded.root, 0);
+
+  const sizes = new Map<string, NodeSize>();
+  let fontFamily: string | undefined;
+  const fallbackSize = (n: MindNode): NodeSize => ({
+    width: Math.max(60, n.text.length * 14 + 28),
+    height: 32,
+  });
+  // 全部重新测量（大纲模式下文字可能改过而导图 DOM 未重绘，缓存宽度会过期）。
+  // 测量层挂在 body 上并给足宽度，嵌入容器尚未入 DOM / 宽度为 0 时也能量到单行宽
+  const layer = document.createElement('div');
+  layer.className = 'om-root om-measure-layer';
+  document.body.appendChild(layer);
+  try {
+    for (const { node: n, depth } of all) {
+      const el = createNodeEl({
+        id: n.id,
+        text: n.text,
+        isRoot: n.id === expanded.root.id,
+        depth,
+        hasChildren: n.children.length > 0,
+        collapsed: false,
+        done: n.done === true,
+        icon: n.icon,
+        bold: n.bold,
+        italic: n.italic,
+        underline: n.underline,
+        highlight: n.highlight,
+        note: !!n.note,
+      });
+      layer.appendChild(el);
+      if (!fontFamily) {
+        fontFamily = getComputedStyle(el.querySelector('.om-node-text') ?? el).fontFamily || undefined;
+      }
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const fb = fallbackSize(n);
+      // offsetWidth 取整会截掉小数，CJK 字宽刚好等于可用宽度时会被误判成需要换行，向上取整
+      sizes.set(n.id, {
+        width: w > 0 ? Math.ceil(w) : fb.width,
+        height: h > 0 ? Math.ceil(h) : fb.height,
+      });
+      layer.removeChild(el);
+    }
+  } finally {
+    layer.remove();
+  }
+
+  const layout = layoutTree(expanded, (n: MindNode) => sizes.get(n.id) ?? fallbackSize(n));
+  return { layout, doc: expanded, fontFamily };
+}
+
 export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: ExportTheme, pad = 24): string {
   const nodeFont = theme.fontSize ?? NODE_FONT_SIZE;
   const rootFont = theme.rootFontSize ?? ROOT_FONT_SIZE;
@@ -529,6 +612,7 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const padX = isRoot ? ROOT_PAD_X : isLevel1 ? PAD_X : DEEP_PAD_X;
     const iconInner = node?.icon ? nodeIconSvgContent(node.icon) : null;
     const iconReserve = iconInner ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
+    const noteReserve = node?.note ? NOTE_SIZE + NOTE_GAP : 0;
     if (iconInner) {
       const iy = box.y + (box.height - NODE_ICON_SIZE) / 2;
       parts.push(
@@ -536,14 +620,15 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
       );
     }
     const textLeft = box.x + padX + iconReserve;
-    const textWidth = Math.max(10, box.width - padX * 2 - iconReserve);
+    const textWidth = Math.max(10, box.width - padX * 2 - iconReserve - noteReserve);
     const isBold = node?.bold === true;
     const isItalic = node?.italic === true;
     const isUnderline = node?.underline === true;
     const isDone = node?.done === true;
     const weight = isBold ? 700 : isRoot ? 600 : isLevel1 ? 500 : 400;
     const font = `${isItalic ? 'italic ' : ''}${weight} ${fontSize}px ${family}`;
-    const lines = wrapTextLines(text, textWidth, font);
+    // 留 1px 容差：CJK 字宽与可用宽度相等时，取整误差会把整行误判成需要换行
+    const lines = wrapTextLines(text, textWidth + 1, font);
     const lineH = fontSize * lineHeight;
     const totalH = lines.length * lineH;
     const startY = box.y + box.height / 2 - totalH / 2 + lineH / 2;
@@ -572,6 +657,14 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
       parts.push(`<tspan x="${cx}" y="${startY + i * lineH}">${safe}</tspan>`);
     });
     parts.push('</text>');
+    if (node?.note) {
+      // 备注标记：文字右侧的小便签图标（与导图 DOM 同位）
+      const nx = box.x + box.width - padX - NOTE_SIZE;
+      const ny = box.y + (box.height - NOTE_SIZE) / 2;
+      parts.push(
+        `<svg x="${nx}" y="${ny}" width="${NOTE_SIZE}" height="${NOTE_SIZE}" viewBox="0 0 24 24" fill="none" stroke="${theme.edge}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11l5-5V5a2 2 0 0 0-2-2Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></svg>`,
+      );
+    }
   }
 
   parts.push('</g></svg>');

@@ -31,6 +31,7 @@ import {
   searchNodes,
   ancestorIds,
   expandToNode,
+  setNote,
   layoutRightward,
   layoutLeftward,
   layoutMindMap,
@@ -38,6 +39,7 @@ import {
   setDocLayout,
 } from '../src/model.ts';
 import type { MindDoc, MindNode } from '../src/model.ts';
+import { MAX_NOTE_LENGTH } from '../src/model.ts';
 
 function seed(): { doc: MindDoc; a: string; b: string; a1: string; a2: string } {
   let doc = createDoc('根');
@@ -361,6 +363,24 @@ test('ancestorIds 从根往下列出祖先，expandToNode 只展开折叠的祖�
   // 已可见 / 不存在的节点返回原文档
   assert.equal(expandToNode(full, a2), full);
   assert.equal(expandToNode(full, 'nope'), full);
+});
+
+test('节点备注：setNote 设置 / 清除 / 往返保留 / 解析去空白与截断 / 可被搜索', () => {
+  const { doc, a } = seed();
+  const withNote = setNote(doc, a, '  第一行\r\n第二行  ');
+  assert.equal(findNode(withNote.root, a)!.note, '第一行\n第二行');
+  assert.equal(setNote(withNote, a, '  第一行\r\n第二行  '), withNote, '未变化返回原文档');
+  assert.equal(setNote(doc, 'nope', 'x'), doc);
+  const parsed = parseMind(serializeMind(withNote));
+  assert.equal(findNode(parsed.doc.root, a)!.note, '第一行\n第二行');
+  assert.equal(findNode(parsed.doc.root, a)!.note, flattenAll(parsed.doc).find((f) => f.id === a)!.note);
+  assert.ok(searchNodes(doc, '第二行').length === 0);
+  assert.deepEqual(searchNodes(withNote, '第二行'), [a]);
+  const cleared = setNote(withNote, a, '   ');
+  assert.equal(findNode(cleared.root, a)!.note, undefined);
+  assert.ok(!serializeMind(cleared).includes('"note"'));
+  const long = setNote(doc, a, 'x'.repeat(MAX_NOTE_LENGTH + 5));
+  assert.equal(findNode(long.root, a)!.note!.length, MAX_NOTE_LENGTH);
 });
 
 test('布局：深度决定 x 递增，父子各成一条边', () => {

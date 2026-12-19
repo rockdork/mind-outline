@@ -19,7 +19,6 @@ import {
   addSiblingBefore,
   ancestorIds,
   clearTextFormat,
-  cloneDoc,
   createDoc,
   expandToNode,
   findNode,
@@ -42,6 +41,7 @@ import {
   setDone,
   setHighlight,
   setNodeIcon,
+  setNote,
   toggleTextStyle,
   MindParseError,
   subtreeIds,
@@ -53,6 +53,7 @@ import {
   buildExportSvg,
   createNodeEl,
   downloadBlob,
+  measureExpandedLayout,
   rasterizeSvgToPng,
 } from './render';
 import { createStructurePreviewSvg } from './structurePreview';
@@ -236,6 +237,10 @@ export class MindFileView extends FileView {
   /** 文字样式是否应用到选中节点的整个分支（含所有下级） */
   private branchScope = false;
   private branchScopeBtn!: HTMLButtonElement;
+  /** 节点备注编辑浮层（同一时间只开一个） */
+  private notePopEl: HTMLElement | null = null;
+  private notePopId: string | null = null;
+  private noteOutsideHandler: ((e: MouseEvent) => void) | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: MindPlugin) {
     super(leaf);
@@ -392,6 +397,7 @@ export class MindFileView extends FileView {
     this.clearZoomSaveTimer();
     this.loadSeq += 1;
     this.clearRenameTimer();
+    this.closeNoteEditor();
     this.popFindScope();
     this.findHits = [];
     this.findIndex = -1;
@@ -991,6 +997,7 @@ export class MindFileView extends FileView {
         t.closest('.om-collapse') ||
         t.closest('.om-node-input') ||
         t.closest('.om-quick') ||
+        t.closest('.om-note') ||
         t.closest('.om-fork-hit')
       ) {
         return;
@@ -1002,6 +1009,7 @@ export class MindFileView extends FileView {
           hit?.closest('.om-collapse') ||
           hit?.closest('.om-node-input') ||
           hit?.closest('.om-quick') ||
+          hit?.closest('.om-note') ||
           hit?.closest('.om-fork-hit')
         ) {
           return;
@@ -1019,13 +1027,14 @@ export class MindFileView extends FileView {
     this.mapAreaEl.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.nodesLayerEl.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const quick = t.closest('.om-quick') as HTMLElement | null;
+      const quick = t.closest('.om-quick, .om-note') as HTMLElement | null;
       if (quick) {
         const el = quick.closest('.om-node') as HTMLElement | null;
         const id = el?.dataset.id;
         if (id) {
           this.setSelected(id);
           if (quick.dataset.quick === 'child') this.addChildAction();
+          else if (quick.dataset.quick === 'note') this.openNoteEditor(id);
         }
         return;
       }
@@ -1062,6 +1071,14 @@ export class MindFileView extends FileView {
         }
         this.setSelected(id);
         this.showNodeMenu(e as MouseEvent, id);
+        return;
+      }
+      if (t.closest('.om-ol-note')) {
+        const row = t.closest('.om-ol-row') as HTMLElement | null;
+        if (row?.dataset.id) {
+          this.setSelected(row.dataset.id);
+          this.openNoteEditor(row.dataset.id);
+        }
         return;
       }
       // 点在行内空白（圆点与文字之间、行尾空白）时，把光标放到该行文字末尾
@@ -1449,6 +1466,101 @@ export class MindFileView extends FileView {
   }
 
   // -------------------------------------------------------------------------
+  // 节点备注
+  // -------------------------------------------------------------------------
+
+  /** 打开备注编辑浮层：锚在节点（导图）或行（大纲）下方；输入即保存，Esc / Ctrl+Enter 关闭 */
+  private openNoteEditor(id: string): void {
+    if (!findNode(this.doc.root, id)) return;
+    this.closeNoteEditor();
+    if (this.editingId && this.finishEdit) this.finishEdit(true);
+    const pop = this.mainEl.createDiv({ cls: 'om-note-pop' });
+    this.notePopEl = pop;
+    this.notePopId = id;
+    const head = pop.createDiv({ cls: 'om-note-head' });
+    head.createSpan({ cls: 'om-note-title', text: t('备注', 'Note') });
+    const closeBtn = head.createEl('button', {
+      cls: 'om-tbtn om-note-close',
+      attr: { type: 'button', 'aria-label': t('关闭 (Esc)', 'Close (Esc)'), title: t('关闭 (Esc)', 'Close (Esc)') },
+    });
+    closeBtn.appendChild(icon('x'));
+    closeBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      this.closeNoteEditor();
+    });
+    const area = pop.createEl('textarea', {
+      cls: 'om-note-area',
+      attr: { placeholder: t('写点补充说明…', 'Add a note…'), spellcheck: 'false' },
+    });
+    area.value = findNode(this.doc.root, id)?.note ?? '';
+    area.addEventListener('input', () => {
+      if (!this.notePopId) return;
+      const next = setNote(this.doc, this.notePopId, area.value);
+      if (next !== this.doc) this.commit(next, { coalesce: `note:${this.notePopId}` });
+    });
+    area.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeNoteEditor();
+      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        this.closeNoteEditor();
+      }
+    });
+    // 点浮层外关闭
+    const onDoc = (ev: MouseEvent): void => {
+      const t = ev.target as HTMLElement | null;
+      if (t && (pop.contains(t) || t.closest('.om-note') || t.closest('.om-ol-note') || t.closest('.menu'))) return;
+      this.closeNoteEditor();
+    };
+    this.noteOutsideHandler = onDoc;
+    document.addEventListener('mousedown', onDoc, true);
+    this.positionNotePop(id);
+    requestAnimationFrame(() => {
+      area.focus();
+      area.setSelectionRange(area.value.length, area.value.length);
+    });
+  }
+
+  /** 浮层贴着节点 / 行下方；超出视图左右时回收，下方不够时放到上方 */
+  private positionNotePop(id: string): void {
+    const pop = this.notePopEl;
+    if (!pop) return;
+    const anchor =
+      this.mode === 'map'
+        ? (this.nodesLayerEl.querySelector(`.om-node[data-id="${id}"]`) as HTMLElement | null)
+        : (this.outlineEl.querySelector(`.om-ol-row[data-id="${id}"]`) as HTMLElement | null);
+    const host = this.mode === 'map' ? this.mapAreaEl : this.outlineEl;
+    if (!anchor || !host) return;
+    const a = anchor.getBoundingClientRect();
+    const h = host.getBoundingClientRect();
+    // 浮层挂在 mainEl 下，坐标换算到 mainEl；可用范围按画布 / 大纲区域算
+    const m = this.mainEl.getBoundingClientRect();
+    const baseLeft = h.left - m.left;
+    const baseTop = h.top - m.top;
+    const pw = pop.offsetWidth || 280;
+    const ph = pop.offsetHeight || 120;
+    let left = baseLeft + a.left - h.left;
+    if (a.left - h.left + pw > h.width - 8) left = baseLeft + Math.max(8, h.width - 8 - pw);
+    left = Math.max(baseLeft + 8, left);
+    let top = baseTop + a.bottom - h.top + 8;
+    if (a.bottom - h.top + 8 + ph > h.height - 8) top = baseTop + Math.max(8, a.top - h.top - ph - 8);
+    pop.setCssStyles({ left: `${left}px`, top: `${top}px` });
+  }
+
+  private closeNoteEditor(): void {
+    if (this.noteOutsideHandler) {
+      document.removeEventListener('mousedown', this.noteOutsideHandler, true);
+      this.noteOutsideHandler = null;
+    }
+    this.notePopEl?.remove();
+    this.notePopEl = null;
+    this.notePopId = null;
+  }
+
+  // -------------------------------------------------------------------------
   // 查找节点
   // -------------------------------------------------------------------------
 
@@ -1725,6 +1837,7 @@ export class MindFileView extends FileView {
         italic: node.italic,
         underline: node.underline,
         highlight: node.highlight,
+        note: !!node.note,
       });
       if (this.selectedIds.has(f.id)) el.addClass('is-selected');
       if (this.selectedId === f.id) el.addClass('is-primary');
@@ -2151,6 +2264,13 @@ export class MindFileView extends FileView {
       text.dataset.id = f.id;
       text.spellcheck = false;
       text.setText(f.text.length === 0 ? '' : f.text);
+      if (f.note) {
+        const mark = row.createEl('button', {
+          cls: 'om-ol-note',
+          attr: { type: 'button', title: t('查看备注', 'View note'), 'aria-label': t('备注', 'Note') },
+        });
+        mark.appendChild(icon('note', 'om-note-ic'));
+      }
     }
     this.applyHighlightState();
     this.outlineEl.scrollTop = prevScrollTop;
@@ -2584,6 +2704,7 @@ export class MindFileView extends FileView {
     if (
       target.closest('.om-node-input') ||
       target.closest('.om-quick') ||
+      target.closest('.om-note') ||
       target.closest('.om-fork-hit')
     ) {
       return;
@@ -2905,6 +3026,20 @@ export class MindFileView extends FileView {
           .setDisabled(node.children.length === 0)
           .onClick(() => this.collapseAction(id)),
       );
+      menu.addItem((item) =>
+        item
+          .setTitle(node.note ? t('编辑备注', 'Edit note') : t('添加备注', 'Add note'))
+          .setIcon('sticky-note')
+          .onClick(() => this.openNoteEditor(id)),
+      );
+      if (node.note) {
+        menu.addItem((item) =>
+          item
+            .setTitle(t('删除备注', 'Remove note'))
+            .setIcon('sticky-note')
+            .onClick(() => this.commit(setNote(this.doc, id, null))),
+        );
+      }
       menu.addSeparator();
       menu.addItem((item) =>
         item
@@ -3673,53 +3808,7 @@ export class MindFileView extends FileView {
 
   /** 导出用布局：克隆并清掉所有折叠标记，补测被折叠隐藏的节点尺寸 */
   private buildExpandedExportLayout(): { layout: LayoutResult; doc: MindDoc } {
-    const expanded = cloneDoc(this.doc);
-    const all: { node: MindNode; depth: number }[] = [];
-    const walk = (node: MindNode, depth: number): void => {
-      delete node.collapsed;
-      all.push({ node, depth });
-      for (const c of node.children) walk(c, depth + 1);
-    };
-    walk(expanded.root, 0);
-
-    const sizes = new Map<string, NodeSize>();
-    const fallbackSize = (n: MindNode): NodeSize => ({
-      width: Math.max(60, n.text.length * 14 + 28),
-      height: 32,
-    });
-    // 全部重新测量（大纲模式下文字可能改过而导图 DOM 未重绘，缓存宽度会过期）
-    const layer = this.bodyEl.createDiv({ cls: 'om-measure-layer' });
-    try {
-      for (const { node: n, depth } of all) {
-        const el = createNodeEl({
-          id: n.id,
-          text: n.text,
-          isRoot: n.id === expanded.root.id,
-          depth,
-          hasChildren: n.children.length > 0,
-          collapsed: false,
-          done: n.done === true,
-          icon: n.icon,
-          bold: n.bold,
-          italic: n.italic,
-          underline: n.underline,
-          highlight: n.highlight,
-        });
-        layer.appendChild(el);
-        const w = el.offsetWidth;
-        const h = el.offsetHeight;
-        const fb = fallbackSize(n);
-        sizes.set(n.id, { width: w > 0 ? w : fb.width, height: h > 0 ? h : fb.height });
-        layer.removeChild(el);
-      }
-    } finally {
-      layer.remove();
-    }
-
-    const layout = layoutTree(expanded, (n) => {
-      return sizes.get(n.id) ?? fallbackSize(n);
-    });
-    return { layout, doc: expanded };
+    return measureExpandedLayout(this.doc);
   }
 
   // 供 main.ts 命令调用

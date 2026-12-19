@@ -439,9 +439,10 @@
 
 /* 导出前的离屏测量层：按节点真实 DOM 尺寸重新量一遍 */
 .om-measure-layer {
-  position: absolute;
+  position: fixed;
   left: -10000px;
   top: 0;
+  width: 4000px;
   visibility: hidden;
   pointer-events: none;
 }
@@ -2058,4 +2059,147 @@ button.om-dock-btn.om-branch-scope-btn.is-active {
     max-width: calc(100% - 24px);
     min-width: 0;
   }
+}
+
+/* ---------------- 节点备注：小便签标记 + 编辑浮层 ---------------- */
+.om-root button.om-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--om-text-muted);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.om-root button.om-note:hover,
+.om-node.is-selected button.om-note,
+.om-node.is-primary button.om-note {
+  opacity: 1;
+  background: var(--om-accent-softer);
+  color: var(--om-accent);
+}
+
+.om-note-ic {
+  width: 14px;
+  height: 14px;
+}
+
+button.om-ol-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0.55;
+  vertical-align: middle;
+}
+
+button.om-ol-note:hover {
+  opacity: 1;
+  background: var(--om-accent-softer);
+  color: var(--om-accent);
+}
+
+/* 编辑浮层：与工具胶囊同一套材质，贴在节点 / 行旁边 */
+.om-note-pop {
+  position: absolute;
+  z-index: 36;
+  width: min(300px, calc(100% - 16px));
+  padding: 8px 10px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--om-dock-border);
+  background: var(--om-dock-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: var(--om-dock-shadow);
+  animation: om-pop-in 0.14s ease-out;
+}
+
+.om-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.om-note-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--om-text-muted);
+}
+
+.om-note-close {
+  width: 22px;
+  height: 22px;
+}
+
+.om-root .om-note-pop textarea.om-note-area {
+  width: 100%;
+  min-height: 96px;
+  max-height: 260px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--om-border);
+  background: var(--om-surface);
+  box-shadow: none;
+  color: var(--om-text);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.om-root .om-note-pop textarea.om-note-area:focus {
+  border-color: var(--om-accent);
+  box-shadow: 0 0 0 2px var(--om-accent-soft);
+}
+
+@keyframes om-pop-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- 被笔记嵌入 ---------- */
+.om-embed {
+  display: block;
+  width: 100%;
+  margin: var(--size-4-2) 0;
+  padding: var(--size-4-2);
+  border: 1px solid var(--om-dock-border);
+  border-radius: var(--om-radius);
+  background: var(--om-export-bg);
+  cursor: pointer;
+}
+.om-embed-svg {
+  width: 100%;
+  max-height: 320px;
+  overflow: hidden;
+}
+.om-embed-svg svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+}
+.om-embed-error {
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
 }

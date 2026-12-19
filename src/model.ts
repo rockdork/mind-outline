@@ -2,7 +2,7 @@
 // 所有变更函数都返回新文档（不可变），视图用旧引用当撤销快照。
 //
 // 数据格式（.mind）：
-//   { "format": "obsidian-mind", "version": 1, "root": { id, text, collapsed?, done?, icon?, children: [...] } }
+//   { "format": "obsidian-mind", "version": 1, "root": { id, text, collapsed?, done?, icon?, note?, children: [...] } }
 // 一张图 = 一棵大纲树。导图是这棵树按层级自动排布出来的投影，不存坐标。
 
 export const MIND_FORMAT = 'obsidian-mind' as const;
@@ -23,8 +23,13 @@ export interface MindNode {
   italic?: boolean;
   underline?: boolean;
   highlight?: HighlightColor;
+  /** 节点备注（可选，纯文本，可多行）；导图上只显示一个小标记 */
+  note?: string;
   children: MindNode[];
 }
+
+/** 备注最大长度（字符），超出部分截断 */
+export const MAX_NOTE_LENGTH = 20000;
 
 export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'purple', 'pink'] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
@@ -94,6 +99,10 @@ function sanitizeNode(raw: unknown, seen: Set<string>): MindNode {
   if (obj.underline === true) node.underline = true;
   if (typeof obj.highlight === 'string' && HIGHLIGHT_SET.has(obj.highlight)) {
     node.highlight = obj.highlight as HighlightColor;
+  }
+  if (typeof obj.note === 'string') {
+    const note = obj.note.replace(/\r\n?/g, '\n').trim().slice(0, MAX_NOTE_LENGTH);
+    if (note) node.note = note;
   }
   return node;
 }
@@ -194,6 +203,7 @@ export interface FlatNode {
   italic?: boolean;
   underline?: boolean;
   highlight?: HighlightColor;
+  note?: string;
 }
 
 export function flattenVisible(doc: MindDoc): FlatNode[] {
@@ -212,6 +222,7 @@ export function flattenVisible(doc: MindDoc): FlatNode[] {
       italic: node.italic,
       underline: node.underline,
       highlight: node.highlight,
+      note: node.note,
     });
     if (node.collapsed !== true) {
       for (const c of node.children) walk(c, depth + 1, node.id);
@@ -238,6 +249,7 @@ export function flattenAll(doc: MindDoc): FlatNode[] {
       italic: node.italic,
       underline: node.underline,
       highlight: node.highlight,
+      note: node.note,
     });
     for (const c of node.children) walk(c, depth + 1, node.id);
   };
@@ -250,7 +262,7 @@ export function searchNodes(doc: MindDoc, query: string): string[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   return flattenAll(doc)
-    .filter((f) => f.text.toLowerCase().includes(q))
+    .filter((f) => f.text.toLowerCase().includes(q) || (f.note ?? '').toLowerCase().includes(q))
     .map((f) => f.id);
 }
 
@@ -398,6 +410,20 @@ export function setNodeIcon(doc: MindDoc, ids: string[], icon: string | null): M
 }
 
 /** 批量设置删除线；value 省略表示逐个取反 */
+/** 设置节点备注（去除首尾空白；空字符串即删除）；未变化返回原文档 */
+export function setNote(doc: MindDoc, id: string, note: string | null): MindDoc {
+  const current = findNode(doc.root, id);
+  if (!current) return doc;
+  const cleaned = (note ?? '').replace(/\r\n?/g, '\n').trim().slice(0, MAX_NOTE_LENGTH);
+  if ((current.note ?? '') === cleaned) return doc;
+  const next = cloneDoc(doc);
+  const node = findNode(next.root, id);
+  if (!node) return doc;
+  if (cleaned) node.note = cleaned;
+  else delete node.note;
+  return next;
+}
+
 export function setDone(doc: MindDoc, ids: string[], value?: boolean): MindDoc {
   let next = doc;
   for (const id of ids) {

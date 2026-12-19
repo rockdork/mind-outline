@@ -12,12 +12,15 @@ export class InteropError extends Error {}
 interface InNode {
   text: string;
   done?: boolean;
+  /** 节点备注（纯文本） */
+  note?: string;
   children: InNode[];
 }
 
 function toMindNode(n: InNode): MindNode {
   const node = createNode(n.text);
   if (n.done) node.done = true;
+  if (n.note) node.note = n.note;
   node.children = n.children.map(toMindNode);
   return node;
 }
@@ -49,6 +52,10 @@ export function exportMarkdown(doc: MindDoc): string {
       const task = c.done === true ? '[x] ' : '';
       const text = plainText(c.text);
       lines.push(`${indent}- ${task}${text}`);
+      // 备注写成紧随其后的缩进引用块（一行一条），不会被当成子节点
+      if (c.note) {
+        for (const nl of c.note.split('\n')) lines.push(`${indent}  > ${nl}`);
+      }
       walk(c, depth + 1);
     }
   };
@@ -61,7 +68,10 @@ interface MdItem {
   level: number;
   text: string;
   done?: boolean;
+  note?: string;
 }
+
+const MD_QUOTE_RE = /^(\s*)>\s?(.*)$/;
 
 const MD_HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const MD_BULLET_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
@@ -101,6 +111,15 @@ export function importMarkdown(markdown: string): MindDoc {
       continue;
     }
 
+    // 引用块 → 上一项的备注（多行拼接）
+    const q = line.match(MD_QUOTE_RE);
+    if (q && items.length > 0) {
+      const last = items[items.length - 1];
+      const nl = q[2].trim();
+      last.note = last.note ? `${last.note}\n${nl}` : nl;
+      continue;
+    }
+
     const b = line.match(MD_BULLET_RE);
     if (b) {
       const indent = b[1].replace(/\t/g, '  ').length;
@@ -130,6 +149,7 @@ export function importMarkdown(markdown: string): MindDoc {
       children: [],
     };
     if (it.done) node.done = true;
+    if (it.note) node.note = it.note;
     while (stack.length > 0 && stack[stack.length - 1].level >= it.level) {
       stack.pop();
     }
@@ -269,6 +289,7 @@ function readNested(
   xml: string,
   tagName: string,
   pickText: (attrs: Record<string, string>) => string,
+  pickNote?: (attrs: Record<string, string>) => string,
 ): MindDoc {
   const want = tagName.toLowerCase();
   const top: InNode[] = [];
@@ -279,10 +300,15 @@ function readNested(
       stack.pop();
       continue;
     }
+    // 备注保留换行（属性值里的 &#10; 已由实体解码还原；这里只统一换行符并去首尾空白）
+    const note = pickNote
+      ? pickNote(tag.attrs).replace(/&#10;/gi, '\n').replace(/\r\n?/g, '\n').trim()
+      : '';
     const node: InNode = {
       text: plainText(pickText(tag.attrs)),
       children: [],
     };
+    if (note) node.note = note;
     if (stack.length > 0) stack[stack.length - 1].children.push(node);
     else top.push(node);
     if (!tag.selfClosing) stack.push(node);
@@ -307,11 +333,15 @@ export function exportOpml(doc: MindDoc): string {
   const walk = (node: MindNode, depth: number): void => {
     const indent = '  '.repeat(depth);
     const text = escapeXmlAttr(plainText(node.text) || '');
+    // 备注用 OPML 约定的 `_note` 属性（换行转 &#10;）
+    const note = node.note
+      ? ` _note="${escapeXmlAttr(node.note.replace(/\n/g, '\u0001')).replace(/\u0001/g, '&#10;')}"`
+      : '';
     if (node.children.length === 0) {
-      lines.push(`${indent}<outline text="${text}"/>`);
+      lines.push(`${indent}<outline text="${text}"${note}/>`);
       return;
     }
-    lines.push(`${indent}<outline text="${text}">`);
+    lines.push(`${indent}<outline text="${text}"${note}>`);
     for (const c of node.children) walk(c, depth + 1);
     lines.push(`${indent}</outline>`);
   };
@@ -323,9 +353,12 @@ export function exportOpml(doc: MindDoc): string {
 }
 
 export function importOpml(opml: string): MindDoc {
-  return readNested(opml, 'outline', (attrs) => {
-    return attrs.text ?? attrs._text ?? attrs.title ?? '';
-  });
+  return readNested(
+    opml,
+    'outline',
+    (attrs) => attrs.text ?? attrs._text ?? attrs.title ?? '',
+    (attrs) => attrs._note ?? '',
+  );
 }
 
 // ---------------------------------------------------------------------------
