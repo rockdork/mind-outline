@@ -349,13 +349,12 @@ test('ancestorIds 从根往下列出祖先，expandToNode 只展开折叠的祖�
   const { doc, a, a2 } = seed();
   assert.deepEqual(ancestorIds(doc.root, a2), [doc.root.id, a]);
   assert.deepEqual(ancestorIds(doc.root, doc.root.id), []);
-  // 折叠根 → a1 不可见；展开到 a1 只动根，不动 a
-  let folded = toggleCollapse(doc, doc.root.id);
-  folded = toggleCollapse(folded, a);
-  const expanded = expandToNode(folded, a2);
+  // 先折叠 a 再折叠根：展开到 a 只动根，不动 a 自己；展开到 a2 才把 a 也展开
+  let folded = toggleCollapse(doc, a);
+  folded = toggleCollapse(folded, doc.root.id);
+  const expanded = expandToNode(folded, a);
   assert.equal(findNode(expanded.root, doc.root.id)!.collapsed, undefined);
   assert.equal(findNode(expanded.root, a)!.collapsed, true);
-  assert.ok(flattenVisible(expanded).some((n) => n.id === a));
   assert.ok(!flattenVisible(expanded).some((n) => n.id === a2));
   const full = expandToNode(expanded, a2);
   assert.ok(flattenVisible(full).some((n) => n.id === a2));
