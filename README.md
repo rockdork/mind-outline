@@ -124,7 +124,7 @@ Command palette → search "Mind Outline":
 | Undo / redo | Toolbar buttons or Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl/Cmd+Y; creating a node and typing right away merges into one undo step |
 | Outline view | Tab/Shift+Tab indent/outdent, Enter adds sibling (root falls back to child), arrow keys move between rows; collapsed rows show a haloed dot (click to expand); the caret triangle left of the dot shows only on row hover/focus; clickable bullet opens the node menu; indent guide lines align with ancestor dots; right-click shares the map menu; F2 select text, F3 strike, Ctrl/⌘+E icon, Alt+↑↓ move sibling |
 | Fit view | Bottom-right "fit" button or command |
-| Structure, branch lines & style | Structure icon in the top-left floating capsule opens a panel to the right: layouts Right / Left / Mind map (split) / Org chart (down), branch styles Elbow / Curve, and four plain style presets (Paper / Ink / Sage / Slate; default follows the Obsidian theme) with no card shadows; saved in the `.mind` and mirrored by export and embeds |
+| Structure, branch lines & style | Structure icon in the top-left floating capsule opens a panel to the right: layouts Right / Left / Mind map (split) / Org chart (down), branch styles Elbow / Curve, and four plain style presets (Paper / Ink / Sage / Slate; default follows the Obsidian theme) with very light shadows and gradient root; saved in the `.mind` and mirrored by export and embeds |
 | Top-left capsule | Floats at the top-left of the canvas: view toggle and structure/branch only |
 | Top-right capsule | Floats at the top-right: undo, redo, export, more (show/hide grid background, import from Markdown / OPML / FreeMind); click outside or Esc to close |
 | Settings | See [Settings](#settings) |
