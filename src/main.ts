@@ -423,9 +423,7 @@ export default class MindPlugin extends Plugin {
     // 嵌入框架要求组件带 loadFile()，实际渲染在下面同步完成
     (comp as unknown as { loadFile: () => void }).loadFile = () => {};
     const app = this.app;
-    const host = document.createElement('div');
-    host.className = 'om-root om-embed';
-    el.appendChild(host);
+    const host = el.createDiv({ cls: 'om-root om-embed' });
 
     let viewport: HTMLDivElement | null = null;
     let world: HTMLDivElement | null = null;
@@ -473,7 +471,7 @@ export default class MindPlugin extends Plugin {
     };
 
     const makeButton = (cls: string, icon: string, label: string, action: () => void): HTMLButtonElement => {
-      const btn = document.createElement('button');
+      const btn = createEl('button');
       btn.type = 'button';
       btn.className = `om-embed-btn ${cls}`;
       btn.setAttribute('aria-label', label);
@@ -504,16 +502,16 @@ export default class MindPlugin extends Plugin {
     };
 
     const buildSkeleton = (): void => {
-      viewport = document.createElement('div');
+      viewport = createDiv();
       viewport.className = 'om-embed-viewport';
-      world = document.createElement('div');
+      world = createDiv();
       world.className = 'om-embed-world';
       viewport.appendChild(world);
 
-      const controls = document.createElement('div');
+      const controls = createDiv();
       controls.className = 'om-embed-controls';
       controls.appendChild(makeButton('om-embed-btn-out', 'minus', t('缩小', 'Zoom out'), () => zoomBy(1 / 1.25)));
-      pctEl = document.createElement('span');
+      pctEl = createSpan();
       pctEl.className = 'om-embed-pct';
       pctEl.textContent = '100%';
       controls.appendChild(pctEl);
@@ -608,7 +606,7 @@ export default class MindPlugin extends Plugin {
       viewport = null;
       world = null;
       pctEl = null;
-      const err = document.createElement('span');
+      const err = createSpan();
       err.className = 'om-embed-error';
       err.textContent = t('导图解析失败', 'Failed to parse mind map');
       host.replaceChildren(err);
@@ -655,13 +653,13 @@ export default class MindPlugin extends Plugin {
         lineHeight: 1.6,
       };
       const svg = buildExportSvg(layout, expanded, theme, 12);
-      const tmp = document.createElement('div');
-      tmp.innerHTML = svg;
-      const svgEl = tmp.querySelector('svg');
-      if (!svgEl) {
+      const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      const parsedRoot = parsed.firstElementChild;
+      if (!parsedRoot || parsedRoot.nodeName.toLowerCase() !== 'svg') {
         showError();
         return;
       }
+      const svgEl = document.importNode(parsedRoot, true) as SVGSVGElement;
       const vb = (svgEl.getAttribute('viewBox') ?? '').trim().split(/\s+/).map(Number);
       const wAttr = Number.parseFloat(svgEl.getAttribute('width') ?? '');
       const hAttr = Number.parseFloat(svgEl.getAttribute('height') ?? '');

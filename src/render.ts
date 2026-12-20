@@ -525,7 +525,7 @@ export function measureExpandedLayout(doc: MindDoc): {
   });
   // 全部重新测量（大纲模式下文字可能改过而导图 DOM 未重绘，缓存宽度会过期）。
   // 测量层挂在 body 上并给足宽度，嵌入容器尚未入 DOM / 宽度为 0 时也能量到单行宽
-  const layer = document.createElement('div');
+  const layer = createDiv();
   layer.className = 'om-root om-measure-layer';
   document.body.appendChild(layer);
   try {

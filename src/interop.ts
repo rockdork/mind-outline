@@ -398,7 +398,7 @@ export function exportOpml(doc: MindDoc): string {
     const text = escapeXmlAttr(plainText(node.text) || '');
     // 备注用 OPML 约定的 `_note` 属性（换行转 &#10;）
     const note = node.note
-      ? ` _note="${escapeXmlAttr(node.note.replace(/\n/g, '\u0001')).replace(/\u0001/g, '&#10;')}"`
+      ? ` _note="${escapeXmlText(node.note).replace(/"/g, '&quot;').replace(/\n/g, '&#10;')}"`
       : '';
     const link = node.link ? ` url="${escapeXmlAttr(node.link)}"` : '';
     // 概要用私有属性按子节点下标记录：`_summary="起-止:文字|…"`

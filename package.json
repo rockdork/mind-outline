@@ -1,6 +1,6 @@
 {
   "name": "mind-outline",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "Obsidian 思维导图插件：单文件 .mind 大纲式导图，大纲与导图双向同步，逻辑右向自动布局。",

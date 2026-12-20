@@ -553,7 +553,7 @@ export function setHighlight(
   for (const id of targets) {
     const node = findNode(next.root, id);
     if (!node) continue;
-    if (wanted) node.highlight = wanted as HighlightColor;
+    if (wanted) node.highlight = wanted;
     else delete node.highlight;
   }
   return next;

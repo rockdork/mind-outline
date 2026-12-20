@@ -153,9 +153,9 @@ export class IconPickerModal extends Modal {
       if (ev.key === 'Enter') {
         ev.preventDefault();
         if (search.value.trim() === '') return;
-        const first = list.querySelector(
+        const first = list.querySelector<HTMLButtonElement>(
           '.om-icon-item:not(.is-filtered)',
-        ) as HTMLButtonElement | null;
+        );
         if (first) first.click();
       } else if (ev.key === 'Escape') {
         ev.preventDefault();

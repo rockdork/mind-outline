@@ -802,11 +802,11 @@ export class MindFileView extends FileView {
     this.summaryLayerEl = this.worldEl.createDiv({ cls: 'om-summaries' });
     this.nodesLayerEl = this.worldEl.createDiv({ cls: 'om-nodes' });
     this.summaryLayerEl.addEventListener('contextmenu', (e) => {
-      const label = (e.target as HTMLElement).closest('.om-summary') as HTMLElement | null;
+      const label = (e.target as HTMLElement).closest<HTMLElement>('.om-summary');
       if (!label?.dataset.id) return;
       e.preventDefault();
       e.stopPropagation();
-      this.showSummaryMenu(e as MouseEvent, label.dataset.parent ?? '', label.dataset.id);
+      this.showSummaryMenu(e, label.dataset.parent ?? '', label.dataset.id);
     });
 
     this.outlineEl = this.bodyEl.createDiv({ cls: 'om-outline' });
@@ -1075,7 +1075,7 @@ export class MindFileView extends FileView {
       ) {
         return;
       }
-      let el = t.closest('.om-node') as HTMLElement | null;
+      let el = t.closest<HTMLElement>('.om-node');
       if (!el) {
         const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
         if (
@@ -1093,7 +1093,7 @@ export class MindFileView extends FileView {
       if (!el?.dataset.id) return;
       // pointerdown 已经判定过双击并进入编辑时，不要重复 startEdit
       if (this.editingId === el.dataset.id && this.worldEl.querySelector('.om-node-input')) return;
-      const textEl = el.querySelector('.om-node-text') as HTMLElement | null;
+      const textEl = el.querySelector<HTMLElement>('.om-node-text');
       const caret = this.caretOffsetAt(textEl, e.clientX, e.clientY);
       e.preventDefault();
       this.startEdit(el.dataset.id, caret ?? undefined);
@@ -1101,9 +1101,9 @@ export class MindFileView extends FileView {
     this.mapAreaEl.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.nodesLayerEl.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const quick = t.closest('.om-quick, .om-note, .om-link') as HTMLElement | null;
+      const quick = t.closest<HTMLElement>('.om-quick, .om-note, .om-link');
       if (quick) {
-        const el = quick.closest('.om-node') as HTMLElement | null;
+        const el = quick.closest<HTMLElement>('.om-node');
         const id = el?.dataset.id;
         if (id) {
           this.setSelected(id);
@@ -1114,7 +1114,7 @@ export class MindFileView extends FileView {
         return;
       }
       if (t.closest('.om-collapse')) {
-        const el = t.closest('.om-node') as HTMLElement | null;
+        const el = t.closest<HTMLElement>('.om-node');
         if (el?.dataset.id) this.collapseAction(el.dataset.id);
       }
     });
@@ -1122,7 +1122,7 @@ export class MindFileView extends FileView {
     this.outlineEl.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
       if (t.closest('.om-ol-caret')) {
-        const row = t.closest('.om-ol-row') as HTMLElement | null;
+        const row = t.closest<HTMLElement>('.om-ol-row');
         const id = row?.dataset.id;
         if (id) {
           this.setSelected(id);
@@ -1132,7 +1132,7 @@ export class MindFileView extends FileView {
         return;
       }
       if (t.closest('.om-ol-bullet')) {
-        const row = t.closest('.om-ol-row') as HTMLElement | null;
+        const row = t.closest<HTMLElement>('.om-ol-row');
         const id = row?.dataset.id;
         if (!id) return;
         e.preventDefault();
@@ -1145,11 +1145,11 @@ export class MindFileView extends FileView {
           return;
         }
         this.setSelected(id);
-        this.showNodeMenu(e as MouseEvent, id);
+        this.showNodeMenu(e, id);
         return;
       }
       if (t.closest('.om-ol-link')) {
-        const row = t.closest('.om-ol-row') as HTMLElement | null;
+        const row = t.closest<HTMLElement>('.om-ol-row');
         if (row?.dataset.id) this.openNodeLink(row.dataset.id);
         return;
       }
@@ -1159,7 +1159,7 @@ export class MindFileView extends FileView {
         return;
       }
       if (t.closest('.om-ol-note')) {
-        const row = t.closest('.om-ol-row') as HTMLElement | null;
+        const row = t.closest<HTMLElement>('.om-ol-row');
         if (row?.dataset.id) {
           this.setSelected(row.dataset.id);
           this.openNoteEditor(row.dataset.id);
@@ -1167,7 +1167,7 @@ export class MindFileView extends FileView {
         return;
       }
       // 点在行内空白（圆点与文字之间、行尾空白）时，把光标放到该行文字末尾
-      const row = t.closest('.om-ol-row') as HTMLElement | null;
+      const row = t.closest<HTMLElement>('.om-ol-row');
       if (row?.dataset.id && !t.closest('.om-ol-text')) {
         this.focusOutlineNode(row.dataset.id);
       }
@@ -1622,7 +1622,7 @@ export class MindFileView extends FileView {
     this.noteOutsideHandler = onDoc;
     document.addEventListener('mousedown', onDoc, true);
     this.positionNotePop(id);
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       area.focus();
       area.setSelectionRange(area.value.length, area.value.length);
     });
@@ -1634,8 +1634,8 @@ export class MindFileView extends FileView {
     if (!pop) return;
     const anchor =
       this.mode === 'map'
-        ? (this.nodesLayerEl.querySelector(`.om-node[data-id="${id}"]`) as HTMLElement | null)
-        : (this.outlineEl.querySelector(`.om-ol-row[data-id="${id}"]`) as HTMLElement | null);
+        ? this.nodesLayerEl.querySelector<HTMLElement>(`.om-node[data-id="${id}"]`)
+        : this.outlineEl.querySelector<HTMLElement>(`.om-ol-row[data-id="${id}"]`);
     const host = this.mode === 'map' ? this.mapAreaEl : this.outlineEl;
     if (!anchor || !host) return;
     const a = anchor.getBoundingClientRect();
@@ -1740,7 +1740,7 @@ export class MindFileView extends FileView {
     this.openLineEditor({
       title: t('概要', 'Summary'),
       value: summary.text,
-      anchor: this.summaryLayerEl.querySelector(`.om-summary[data-id="${summaryId}"]`) as HTMLElement | null,
+      anchor: this.summaryLayerEl.querySelector<HTMLElement>(`.om-summary[data-id="${summaryId}"]`),
       hint: t('概括这几个分支…', 'Summarize these branches…'),
       maxLength: MAX_SUMMARY_LENGTH,
       selectAll,
@@ -1794,9 +1794,9 @@ export class MindFileView extends FileView {
       title: t('链接', 'Link'),
       value: node.link ?? '',
       anchor:
-        (this.mode === 'map'
-          ? this.nodesLayerEl.querySelector(`.om-node[data-id="${id}"]`)
-          : this.outlineEl.querySelector(`.om-ol-row[data-id="${id}"]`)) as HTMLElement | null,
+        this.mode === 'map'
+          ? this.nodesLayerEl.querySelector<HTMLElement>(`.om-node[data-id="${id}"]`)
+          : this.outlineEl.querySelector<HTMLElement>(`.om-ol-row[data-id="${id}"]`),
       hint: t('网址、笔记路径，或 x.mind#节点id', 'URL, note path, or x.mind#nodeId'),
       maxLength: MAX_LINK_LENGTH,
       onChange: (value) => this.commit(setLink(this.doc, id, value || null), { coalesce: `link:${id}` }),
@@ -1856,7 +1856,7 @@ export class MindFileView extends FileView {
     let top = a ? a.bottom - m.top + 8 : h.top - m.top + h.height - 120;
     top = Math.max(h.top - m.top + 8, Math.min(top, h.top - m.top + h.height - 70));
     pop.setCssStyles({ left: `${left}px`, top: `${top}px`, width: `${pw}px` });
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       input.focus();
       if (opts.selectAll || !input.value) input.select();
       else input.setSelectionRange(input.value.length, input.value.length);
@@ -2228,9 +2228,9 @@ export class MindFileView extends FileView {
 
     // 绝对定位每个节点
     for (const box of layout.boxes.values()) {
-      const el = this.nodesLayerEl.querySelector(
+      const el = this.nodesLayerEl.querySelector<HTMLElement>(
         `.om-node[data-id="${box.id}"]`,
-      ) as HTMLElement | null;
+      );
       if (!el) continue;
       el.setCssStyles({ left: `${box.x}px`, top: `${box.y}px` });
     }
@@ -2287,9 +2287,9 @@ export class MindFileView extends FileView {
       else childrenOf.set(edge.fromId, [to]);
     }
     for (const box of layout.boxes.values()) {
-      const el = this.nodesLayerEl.querySelector(
+      const el = this.nodesLayerEl.querySelector<HTMLElement>(
         `.om-node[data-id="${box.id}"]`,
-      ) as HTMLElement | null;
+      );
       if (!el) continue;
       let side: 'left' | 'right' | 'down' = 'right';
       if (structure === 'left') side = 'left';
@@ -2316,7 +2316,7 @@ export class MindFileView extends FileView {
         el.classList.remove(c);
       }
       el.classList.add(`om-dir-${side}`, `om-fork-${side}`);
-      const btn = el.querySelector('.om-collapse') as HTMLElement | null;
+      const btn = el.querySelector<HTMLElement>('.om-collapse');
       if (!btn) continue;
       if (side === 'down') {
         btn.setCssStyles({
@@ -2840,9 +2840,9 @@ export class MindFileView extends FileView {
   }
 
   private outlineCommitRow(id: string): void {
-    const el = this.outlineEl.querySelector(
+    const el = this.outlineEl.querySelector<HTMLElement>(
       `.om-ol-text[data-id="${id}"]`,
-    ) as HTMLElement | null;
+    );
     if (!el) return;
     const text = el.textContent ?? '';
     const next = updateText(this.doc, id, text);
@@ -2851,9 +2851,9 @@ export class MindFileView extends FileView {
 
   private focusOutlineNode(id: string, selectAll = false, toStart = false): void {
     window.setTimeout(() => {
-      const el = this.outlineEl.querySelector(
+      const el = this.outlineEl.querySelector<HTMLElement>(
         `.om-ol-text[data-id="${id}"]`,
-      ) as HTMLElement | null;
+      );
       if (!el) return;
       el.focus();
       el.scrollIntoView({ block: 'nearest' });
@@ -2919,9 +2919,9 @@ export class MindFileView extends FileView {
         n.removeClass('is-primary');
       });
       this.selectedIds.forEach((id) => {
-        const el = this.nodesLayerEl.querySelector(
+        const el = this.nodesLayerEl.querySelector<HTMLElement>(
           `.om-node[data-id="${id}"]`,
-        ) as HTMLElement | null;
+        );
         el?.addClass('is-selected');
         if (id === this.selectedId) el?.addClass('is-primary');
       });
@@ -2930,9 +2930,9 @@ export class MindFileView extends FileView {
         n.removeClass('is-selected');
       });
       this.selectedIds.forEach((id) => {
-        const row = this.outlineEl.querySelector(
+        const row = this.outlineEl.querySelector<HTMLElement>(
           `.om-ol-row[data-id="${id}"]`,
-        ) as HTMLElement | null;
+        );
         row?.addClass('is-selected');
       });
     }
@@ -3117,7 +3117,7 @@ export class MindFileView extends FileView {
     }
     if (target.closest('.om-collapse')) return;
 
-    const nodeEl = target.closest('.om-node') as HTMLElement | null;
+    const nodeEl = target.closest<HTMLElement>('.om-node');
     const nodeId = nodeEl?.dataset.id ?? null;
     const multiMod = e.shiftKey || e.metaKey || e.ctrlKey;
 
@@ -3263,9 +3263,9 @@ export class MindFileView extends FileView {
         } catch {
           /* 指针可能已失效 */
         }
-        const el = this.nodesLayerEl.querySelector(
+        const el = this.nodesLayerEl.querySelector<HTMLElement>(
           `.om-node[data-id="${it.id}"]`,
-        ) as HTMLElement | null;
+        );
         el?.addClass('is-dragging');
       }
       if (it.moved) this.updateDropTarget(e.clientX, e.clientY);
@@ -3274,7 +3274,7 @@ export class MindFileView extends FileView {
 
   private updateDropTarget(clientX: number, clientY: number): void {
     const hit = document.elementFromPoint(clientX, clientY);
-    const el = hit ? (hit.closest('.om-node') as HTMLElement | null) : null;
+    const el = hit ? (hit.closest<HTMLElement>('.om-node')) : null;
     const id = el?.dataset.id ?? null;
     let mode: 'child' | 'sibling' | null = null;
     if (id && el) {
@@ -3293,9 +3293,9 @@ export class MindFileView extends FileView {
 
   private clearDropTarget(): void {
     if (!this.dropTargetId) return;
-    const el = this.nodesLayerEl.querySelector(
+    const el = this.nodesLayerEl.querySelector<HTMLElement>(
       `.om-node[data-id="${this.dropTargetId}"]`,
-    ) as HTMLElement | null;
+    );
     el?.removeClass('is-drop-target');
     el?.removeClass('is-drop-child');
     el?.removeClass('is-drop-sibling');
@@ -3319,9 +3319,9 @@ export class MindFileView extends FileView {
       return;
     }
     if (it.kind === 'node') {
-      const el = this.nodesLayerEl.querySelector(
+      const el = this.nodesLayerEl.querySelector<HTMLElement>(
         `.om-node[data-id="${it.id}"]`,
-      ) as HTMLElement | null;
+      );
       el?.removeClass('is-dragging');
       if (it.moved) this.performDrop(it.id, e.clientX, e.clientY);
     }
@@ -3333,7 +3333,7 @@ export class MindFileView extends FileView {
 
   private onContextMenu(e: MouseEvent): void {
     const t = e.target as HTMLElement;
-    let nodeEl = t.closest('.om-node') as HTMLElement | null;
+    let nodeEl = t.closest<HTMLElement>('.om-node');
     if (!nodeEl?.dataset.id) {
       // 兜底：某些情况下事件 target 被重定向到画布，按坐标找回节点
       const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
@@ -3347,7 +3347,7 @@ export class MindFileView extends FileView {
 
   private onOutlineContextMenu(e: MouseEvent): void {
     const t = e.target as HTMLElement;
-    const row = t.closest('.om-ol-row') as HTMLElement | null;
+    const row = t.closest<HTMLElement>('.om-ol-row');
     if (!row?.dataset.id) return; // 行外空白保留 Obsidian 默认菜单
     e.preventDefault();
     e.stopPropagation();
@@ -3527,7 +3527,7 @@ export class MindFileView extends FileView {
 
   private performDrop(dragId: string, clientX: number, clientY: number): void {
     const hit = document.elementFromPoint(clientX, clientY);
-    const targetEl = hit ? (hit.closest('.om-node') as HTMLElement | null) : null;
+    const targetEl = hit ? (hit.closest<HTMLElement>('.om-node')) : null;
     if (!targetEl?.dataset.id) {
       this.renderMap();
       return;
@@ -3793,7 +3793,7 @@ export class MindFileView extends FileView {
         if (e.key.length === 1 && !mod && !e.altKey) {
           e.preventDefault();
           this.startEdit(id);
-          const input = this.worldEl.querySelector('.om-node-input') as HTMLInputElement | null;
+          const input = this.worldEl.querySelector<HTMLInputElement>('.om-node-input');
           if (input) {
             input.value = e.key;
             input.setSelectionRange(1, 1);
