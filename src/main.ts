@@ -7,6 +7,8 @@ import {
   addIcon,
   getLanguage,
   normalizePath,
+  setIcon,
+  Keymap,
 } from 'obsidian';
 import { Component, type SettingDefinitionItem } from 'obsidian';
 import { resolveLanguage, setLanguage, t } from './i18n';
@@ -24,6 +26,16 @@ import {
   importOpml,
 } from './interop';
 import { buildExportSvg, downloadBlob, measureExpandedLayout } from './render';
+import {
+  embedPanBy,
+  embedTransform,
+  embedViewportSize,
+  embedZoomAt,
+  fitScale,
+  initialViewState,
+  parseEmbedSize,
+  type EmbedViewState,
+} from './embed';
 
 type ImportKind = 'markdown' | 'opml' | 'freemind';
 type ExportKind = 'markdown' | 'opml' | 'freemind' | 'mermaid';
@@ -405,30 +417,229 @@ export default class MindPlugin extends Plugin {
     file: TFile,
     el: HTMLElement,
     sourcePath: string,
-    displayMode: boolean,
+    _displayMode: boolean,
   ): Component {
     const comp = new Component();
     // 嵌入框架要求组件带 loadFile()，实际渲染在下面同步完成
     (comp as unknown as { loadFile: () => void }).loadFile = () => {};
+    const app = this.app;
     const host = document.createElement('div');
     host.className = 'om-root om-embed';
     el.appendChild(host);
-    void (async () => {
-      let doc: MindDoc;
-      try {
-        doc = parseMind(await this.app.vault.read(file)).doc;
-      } catch {
-        const err = document.createElement('span');
-        err.className = 'om-embed-error';
-        err.textContent = t('导图解析失败', 'Failed to parse mind map');
-        host.appendChild(err);
+
+    let viewport: HTMLDivElement | null = null;
+    let world: HTMLDivElement | null = null;
+    let pctEl: HTMLSpanElement | null = null;
+    let resizeObs: ResizeObserver | null = null;
+    let contentW = 0;
+    let contentH = 0;
+    let hasContent = false;
+    let fit = 1;
+    let view: EmbedViewState = initialViewState(1, 1);
+    let renderToken = 0;
+    let refreshTimer: number | null = null;
+
+    let dragActive = false;
+    let dragMoved = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragStartView: EmbedViewState = { k: 1, cx: 0, cy: 0 };
+    let suppressClick = false;
+
+    const applyTransform = (): void => {
+      if (!viewport || !world || !hasContent) return;
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      if (vw <= 0 || vh <= 0) return;
+      const t = embedTransform(view, fit, vw, vh);
+      world.style.transform = `translate(${t.tx}px, ${t.ty}px) scale(${t.scale})`;
+      if (pctEl) pctEl.textContent = `${Math.round(view.k * 100)}%`;
+    };
+
+    const zoomBy = (factor: number): void => {
+      if (!viewport || !hasContent) return;
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      if (vw <= 0 || vh <= 0) return;
+      view = embedZoomAt(view, fit, vw, vh, vw / 2, vh / 2, factor);
+      applyTransform();
+    };
+
+    const fitToWindow = (): void => {
+      if (!viewport || !hasContent) return;
+      fit = fitScale(contentW, contentH, viewport.clientWidth, viewport.clientHeight);
+      view = initialViewState(contentW, contentH);
+      applyTransform();
+    };
+
+    const makeButton = (cls: string, icon: string, label: string, action: () => void): HTMLButtonElement => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `om-embed-btn ${cls}`;
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+      setIcon(btn, icon);
+      btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        action();
+      });
+      return btn;
+    };
+
+    const observeViewport = (): void => {
+      resizeObs?.disconnect();
+      if (!viewport) return;
+      const target = viewport;
+      resizeObs = new ResizeObserver(() => {
+        if (!hasContent || !viewport) return;
+        const vw = target.clientWidth;
+        const vh = target.clientHeight;
+        if (vw <= 0 || vh <= 0) return;
+        fit = fitScale(contentW, contentH, vw, vh);
+        applyTransform();
+      });
+      resizeObs.observe(target);
+    };
+
+    const buildSkeleton = (): void => {
+      viewport = document.createElement('div');
+      viewport.className = 'om-embed-viewport';
+      world = document.createElement('div');
+      world.className = 'om-embed-world';
+      viewport.appendChild(world);
+
+      const controls = document.createElement('div');
+      controls.className = 'om-embed-controls';
+      controls.appendChild(makeButton('om-embed-btn-out', 'minus', t('缩小', 'Zoom out'), () => zoomBy(1 / 1.25)));
+      pctEl = document.createElement('span');
+      pctEl.className = 'om-embed-pct';
+      pctEl.textContent = '100%';
+      controls.appendChild(pctEl);
+      controls.appendChild(makeButton('om-embed-btn-in', 'plus', t('放大', 'Zoom in'), () => zoomBy(1.25)));
+      controls.appendChild(makeButton('om-embed-btn-fit', 'maximize', t('适应窗口', 'Zoom to fit'), fitToWindow));
+      viewport.appendChild(controls);
+      host.appendChild(viewport);
+
+      const vp = viewport;
+      vp.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0) return;
+        const target = ev.target as Element | null;
+        if (target?.closest('.om-embed-controls')) return;
+        if (!hasContent) return;
+        dragActive = true;
+        dragMoved = false;
+        dragStartX = ev.clientX;
+        dragStartY = ev.clientY;
+        dragStartView = { ...view };
+        vp.classList.add('is-dragging');
+        try {
+          vp.setPointerCapture(ev.pointerId);
+        } catch {
+          /* 合成事件没有可捕获的指针 */
+        }
+        ev.stopPropagation();
+      });
+      vp.addEventListener('pointermove', (ev) => {
+        if (!dragActive) return;
+        const dx = ev.clientX - dragStartX;
+        const dy = ev.clientY - dragStartY;
+        if (!dragMoved && Math.hypot(dx, dy) > 3) dragMoved = true;
+        if (!dragMoved) return;
+        view = embedPanBy(dragStartView, fit, dx, dy);
+        applyTransform();
+        ev.preventDefault();
+      });
+      const endDrag = (ev: PointerEvent): void => {
+        if (!dragActive) return;
+        dragActive = false;
+        vp.classList.remove('is-dragging');
+        try {
+          vp.releasePointerCapture(ev.pointerId);
+        } catch {
+          /* 忽略 */
+        }
+        if (dragMoved) {
+          suppressClick = true;
+          window.setTimeout(() => {
+            suppressClick = false;
+          }, 0);
+        }
+      };
+      vp.addEventListener('pointerup', endDrag);
+      vp.addEventListener('pointercancel', endDrag);
+      vp.addEventListener(
+        'wheel',
+        (ev) => {
+          if (!ev.ctrlKey && !ev.metaKey) return;
+          if (!hasContent) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          const rect = vp.getBoundingClientRect();
+          const factor = ev.deltaY < 0 ? 1.15 : 1 / 1.15;
+          view = embedZoomAt(view, fit, rect.width, rect.height, ev.clientX - rect.left, ev.clientY - rect.top, factor);
+          applyTransform();
+        },
+        { passive: false },
+      );
+      observeViewport();
+    };
+
+    // 统一的点击跳转：阅读视图与实时预览都可以点开原导图，拖动平移后不触发
+    host.addEventListener('click', (ev) => {
+      const target = ev.target as Element | null;
+      if (target?.closest('.om-embed-controls')) return;
+      if (suppressClick) {
+        suppressClick = false;
+        ev.preventDefault();
+        ev.stopPropagation();
         return;
       }
-      if (doc.theme) host.addClass(`om-theme-${doc.theme}`);
+      ev.preventDefault();
+      ev.stopPropagation();
+      void app.workspace.openLinkText(file.path, sourcePath, Keymap.isModEvent(ev));
+    });
+
+    const showError = (): void => {
+      hasContent = false;
+      resizeObs?.disconnect();
+      resizeObs = null;
+      viewport = null;
+      world = null;
+      pctEl = null;
+      const err = document.createElement('span');
+      err.className = 'om-embed-error';
+      err.textContent = t('导图解析失败', 'Failed to parse mind map');
+      host.replaceChildren(err);
+    };
+
+    const render = async (): Promise<void> => {
+      const token = ++renderToken;
+      let raw: string;
+      try {
+        raw = await app.vault.read(file);
+      } catch {
+        if (token === renderToken) showError();
+        return;
+      }
+      if (token !== renderToken) return;
+      let doc: MindDoc;
+      try {
+        doc = parseMind(raw).doc;
+      } catch {
+        if (token === renderToken) showError();
+        return;
+      }
+      const prev =
+        hasContent && contentW > 0 && contentH > 0
+          ? { k: view.k, nx: view.cx / contentW, ny: view.cy / contentH }
+          : null;
+
+      host.className = 'om-root om-embed' + (doc.theme ? ` om-theme-${doc.theme}` : '');
       const { layout, doc: expanded, fontFamily } = measureExpandedLayout(doc);
       const cs = getComputedStyle(host);
-      const v = (name: string, fallback: string): string =>
-        cs.getPropertyValue(name).trim() || fallback;
+      const v = (name: string, fallback: string): string => cs.getPropertyValue(name).trim() || fallback;
       const baseSize = parseFloat(cs.fontSize) || 16;
       const theme = {
         background: v('--om-export-bg', '#ffffff'),
@@ -443,21 +654,62 @@ export default class MindPlugin extends Plugin {
         rootFontSize: baseSize * 0.95,
         lineHeight: 1.6,
       };
-      const pad = 12;
-      const svg = buildExportSvg(layout, expanded, theme, pad);
-      const wrap = document.createElement('div');
-      wrap.className = 'om-embed-svg';
-      wrap.innerHTML = svg;
-      host.appendChild(wrap);
-      const svgEl = wrap.querySelector('svg');
-      if (svgEl) {
-        svgEl.removeAttribute('width');
-        svgEl.removeAttribute('height');
-        svgEl.setAttribute('preserveAspectRatio', 'xMidYMin meet');
+      const svg = buildExportSvg(layout, expanded, theme, 12);
+      const tmp = document.createElement('div');
+      tmp.innerHTML = svg;
+      const svgEl = tmp.querySelector('svg');
+      if (!svgEl) {
+        showError();
+        return;
       }
-      // 阅读态整块可点打开原文件；行内显示（displayMode=false）不拦截
-      if (displayMode) host.addEventListener('click', () => this.app.workspace.openLinkText(file.path, sourcePath, false));
-    })();
+      const vb = (svgEl.getAttribute('viewBox') ?? '').trim().split(/\s+/).map(Number);
+      const wAttr = Number.parseFloat(svgEl.getAttribute('width') ?? '');
+      const hAttr = Number.parseFloat(svgEl.getAttribute('height') ?? '');
+      contentW = Number.isFinite(wAttr) && wAttr > 0 ? wAttr : Number.isFinite(vb[2]) && vb[2] > 0 ? vb[2] : 600;
+      contentH = Number.isFinite(hAttr) && hAttr > 0 ? hAttr : Number.isFinite(vb[3]) && vb[3] > 0 ? vb[3] : 300;
+      svgEl.setAttribute('width', String(contentW));
+      svgEl.setAttribute('height', String(contentH));
+      svgEl.removeAttribute('preserveAspectRatio');
+
+      if (!viewport || !world) buildSkeleton();
+      // 尺寸属性由 Obsidian 在创建嵌入之后写入，渲染时再读
+      const size = parseEmbedSize(el);
+      const vs = embedViewportSize(contentW, contentH, size);
+      host.style.width = vs.width > 0 ? `${vs.width}px` : '';
+      if (viewport) viewport.style.height = `${vs.height}px`;
+      world?.replaceChildren(svgEl);
+
+      const vw = viewport?.clientWidth ?? 0;
+      const vh = viewport?.clientHeight ?? 0;
+      fit = fitScale(contentW, contentH, vw, vh);
+      view = prev
+        ? { k: prev.k, cx: prev.nx * contentW, cy: prev.ny * contentH }
+        : initialViewState(contentW, contentH);
+      hasContent = true;
+      applyTransform();
+    };
+
+    // 原文件改动后自动重绘（保留当前缩放与位置）；关闭时清理监听与计时器
+    const scheduleRender = (): void => {
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        void render();
+      }, 150);
+    };
+    comp.registerEvent(
+      app.vault.on('modify', (f) => {
+        if (f.path === file.path) scheduleRender();
+      }),
+    );
+    comp.register(() => {
+      renderToken++;
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      resizeObs?.disconnect();
+      resizeObs = null;
+    });
+
+    void render();
     return comp;
   }
 

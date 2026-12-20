@@ -2206,25 +2206,94 @@ button.om-ol-note:hover {
 .om-embed {
   display: block;
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   margin: var(--size-4-2) 0;
-  padding: var(--size-4-2);
+  padding: 0;
   border: 1px solid var(--om-dock-border);
   border-radius: var(--om-radius);
   background: var(--om-export-bg);
-  cursor: pointer;
-}
-.om-embed-svg {
-  width: 100%;
-  max-height: 320px;
   overflow: hidden;
 }
-.om-embed-svg svg {
-  display: block;
+.om-embed-viewport {
+  position: relative;
   width: 100%;
-  height: auto;
-  max-height: 320px;
+  height: 320px;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.om-embed-viewport.is-dragging {
+  cursor: grabbing;
+}
+.om-embed-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  pointer-events: none;
+}
+.om-embed-world svg {
+  display: block;
+  max-width: none;
+  max-height: none;
+}
+.om-embed-controls {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s, 0 1px 4px rgba(0, 0, 0, 0.12));
+  cursor: default;
+  opacity: 0.72;
+  transition: opacity 0.15s ease;
+}
+.om-embed:hover .om-embed-controls,
+.om-embed-controls:focus-within {
+  opacity: 1;
+}
+.om-embed-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.om-embed-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.om-embed-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.om-embed-pct {
+  min-width: 38px;
+  text-align: center;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  user-select: none;
 }
 .om-embed-error {
+  display: block;
+  padding: var(--size-4-2);
   color: var(--text-error);
   font-size: var(--font-ui-small);
 }
