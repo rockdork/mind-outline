@@ -730,7 +730,7 @@ class MindSettingTab extends PluginSettingTab {
 
   /**
    * 声明式设置（Obsidian 1.13+）：可被设置面板的搜索索引到，值自动读写 plugin.settings。
-   * 结构：界面语言 → 默认文件夹 → 空文件模板 → 网格背景 → GitHub 仓库 → 问题反馈。
+   * 结构：界面语言 → 默认文件夹 → 空文件模板 → 网格背景 → 问题反馈 → 关于。
    */
   getSettingDefinitions(): SettingDefinitionItem[] {
     const currentFolder = (this.plugin.settings.newFileFolder || '').trim();
@@ -797,17 +797,25 @@ class MindSettingTab extends PluginSettingTab {
         control: { type: 'toggle', key: 'gridBackground', defaultValue: true },
       },
       {
-        name: t('GitHub 仓库', 'GitHub repository'),
-        desc: t('查看源码与更新。', 'View the source and releases.'),
-        action: (): void => openExternal(REPO_URL),
-      },
-      {
         name: t('问题反馈', 'Feedback'),
         desc: t(
-          '遇到问题或有建议，请在 GitHub 提交 Issue。',
+          '遇到问题或有优化建议，请在 GitHub 提交 Issue。',
           'Found a bug or have a suggestion? Open an issue on GitHub.',
         ),
-        action: (): void => openExternal(ISSUES_URL),
+        render: (setting): void => {
+          setting.addButton((button) =>
+            button.setButtonText(t('提交反馈', 'Submit feedback')).onClick(() => openExternal(ISSUES_URL)),
+          );
+        },
+      },
+      {
+        name: t('关于', 'About'),
+        desc: `v${this.plugin.manifest.version} · rockdork`,
+        render: (setting): void => {
+          setting.addButton((button) =>
+            button.setButtonText(t('GitHub 仓库', 'GitHub repository')).onClick(() => openExternal(REPO_URL)),
+          );
+        },
       },
     ];
   }
