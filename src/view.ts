@@ -454,6 +454,30 @@ export class MindFileView extends FileView {
     this.pendingAnchorId = null;
   }
 
+  /**
+   * 插件更新/启用时，Obsidian 会先执行 onload 注册视图并重新打开导图标签，
+   * 再异步注入 styles.css。样式到位前 .om-node 会退回普通块元素撑满容器，
+   * 此时量出的节点宽度会把布局撑散；等样式生效后再首次渲染（最多等 1 秒）。
+   */
+  private async waitForPluginStyles(): Promise<void> {
+    const ready = (): boolean => {
+      const probe = createDiv({ cls: 'om-root' });
+      probe.style.cssText =
+        'position:absolute;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none;';
+      document.body.appendChild(probe);
+      const ok = getComputedStyle(probe).getPropertyValue('--om-root-bg').trim() !== '';
+      probe.remove();
+      return ok;
+    };
+    if (ready()) return;
+    const seq = this.loadSeq;
+    const deadline = Date.now() + 1000;
+    while (Date.now() < deadline && seq === this.loadSeq) {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
+      if (ready()) return;
+    }
+  }
+
   async onLoadFile(_file: TFile): Promise<void> {
     this.loadSeq += 1;
     this.clearRenameTimer();
@@ -539,6 +563,9 @@ export class MindFileView extends FileView {
       this.selectedId = this.doc.root.id;
       this.selectedIds = new Set([this.selectedId]);
     }
+    const seq = this.loadSeq;
+    await this.waitForPluginStyles();
+    if (seq !== this.loadSeq) return;
     this.loadedOnce = true;
     this.renderCurrent();
     const savedZoom = this.readSavedZoom();
