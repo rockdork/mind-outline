@@ -2738,6 +2738,12 @@ export class MindFileView extends FileView {
       this.focusOutlineNode(focusId);
       return;
     }
+    if (mod && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.selectAllOutlineContent();
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'e') {
       e.preventDefault();
       this.setSelected(id);
@@ -2838,6 +2844,23 @@ export class MindFileView extends FileView {
         this.focusOutlineNode(prevSiblingId ?? parent?.id ?? this.doc.root.id);
       }
     }
+  }
+
+  /** 大纲视图全选：跨行选中所有可见节点文字（含概要），而不是只选当前 contenteditable 行 */
+  private selectAllOutlineContent(): void {
+    const items = Array.from(
+      this.outlineEl.querySelectorAll<HTMLElement>('.om-ol-text, .om-ol-summary-text'),
+    );
+    if (items.length === 0) return;
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    const first = items[0];
+    const last = items[items.length - 1];
+    range.setStart(first, 0);
+    range.setEnd(last, last.childNodes.length);
+    sel.removeAllRanges();
+    sel.addRange(range);
   }
 
   /** 光标是否在该行文字的首行（first）或末行（last） */

@@ -730,7 +730,7 @@ class MindSettingTab extends PluginSettingTab {
 
   /**
    * 声明式设置（Obsidian 1.13+）：可被设置面板的搜索索引到，值自动读写 plugin.settings。
-   * 结构：界面语言 → 默认文件夹 → 空文件模板 → 网格背景 → 问题反馈 → 关于。
+   * 分组：常规（界面语言 → 默认文件夹 → 空文件模板 → 网格背景）；支持（问题反馈 → 关于）。
    */
   getSettingDefinitions(): SettingDefinitionItem[] {
     const currentFolder = (this.plugin.settings.newFileFolder || '').trim();
@@ -758,64 +758,77 @@ class MindSettingTab extends PluginSettingTab {
     };
     return [
       {
-        name: t('界面语言', 'Interface language'),
-        desc: t('默认跟随 Obsidian。', 'Follow Obsidian by default.'),
-        control: {
-          type: 'dropdown',
-          key: 'language',
-          options: languageOptions,
-          defaultValue: 'auto',
-        },
+        type: 'group',
+        cls: 'om-settings-group',
+        items: [
+          {
+            name: t('界面语言', 'Interface language'),
+            desc: t('默认跟随 Obsidian。', 'Follow Obsidian by default.'),
+            control: {
+              type: 'dropdown',
+              key: 'language',
+              options: languageOptions,
+              defaultValue: 'auto',
+            },
+          },
+          {
+            name: t('新建文件的默认文件夹', 'Default folder for new files'),
+            desc: t(
+              '从库内已有文件夹中选择；旧文件不会自动迁移。',
+              'Pick an existing vault folder; existing files are not moved.',
+            ),
+            control: {
+              type: 'dropdown',
+              key: 'newFileFolder',
+              options: folderOptions,
+              defaultValue: '',
+            },
+          },
+          {
+            name: t('空文件自动套用默认模板', 'Apply default template to empty files'),
+            desc: t(
+              '打开空 .mind 文件时直接显示「中心主题」根节点。',
+              'Show the "Center topic" root node when opening an empty .mind file.',
+            ),
+            control: { type: 'toggle', key: 'applyTemplateToBlank', defaultValue: true },
+          },
+          {
+            name: t('显示网格背景', 'Show grid background'),
+            desc: t(
+              '画布点阵网格，与右上菜单同步。',
+              'Dot grid on the canvas; synced with the top-right menu.',
+            ),
+            control: { type: 'toggle', key: 'gridBackground', defaultValue: true },
+          },
+        ],
       },
       {
-        name: t('新建文件的默认文件夹', 'Default folder for new files'),
-        desc: t(
-          '从库内已有文件夹中选择；旧文件不会自动迁移。',
-          'Pick an existing vault folder; existing files are not moved.',
-        ),
-        control: {
-          type: 'dropdown',
-          key: 'newFileFolder',
-          options: folderOptions,
-          defaultValue: '',
-        },
-      },
-      {
-        name: t('空文件自动套用默认模板', 'Apply default template to empty files'),
-        desc: t(
-          '打开空 .mind 文件时直接显示「中心主题」根节点。',
-          'Show the "Center topic" root node when opening an empty .mind file.',
-        ),
-        control: { type: 'toggle', key: 'applyTemplateToBlank', defaultValue: true },
-      },
-      {
-        name: t('显示网格背景', 'Show grid background'),
-        desc: t(
-          '画布点阵网格，与右上菜单同步。',
-          'Dot grid on the canvas; synced with the top-right menu.',
-        ),
-        control: { type: 'toggle', key: 'gridBackground', defaultValue: true },
-      },
-      {
-        name: t('问题反馈', 'Feedback'),
-        desc: t(
-          '遇到问题或有优化建议，请在 GitHub 提交 Issue。',
-          'Found a bug or have a suggestion? Open an issue on GitHub.',
-        ),
-        render: (setting): void => {
-          setting.addButton((button) =>
-            button.setButtonText(t('提交反馈', 'Submit feedback')).onClick(() => openExternal(ISSUES_URL)),
-          );
-        },
-      },
-      {
-        name: t('关于', 'About'),
-        desc: `v${this.plugin.manifest.version} · rockdork`,
-        render: (setting): void => {
-          setting.addButton((button) =>
-            button.setButtonText(t('GitHub 仓库', 'GitHub repository')).onClick(() => openExternal(REPO_URL)),
-          );
-        },
+        type: 'group',
+        heading: t('支持', 'Support'),
+        cls: 'om-settings-group',
+        items: [
+          {
+            name: t('问题反馈', 'Feedback'),
+            desc: t(
+              '遇到问题或有优化建议，请在 GitHub 提交 Issue。',
+              'Found a bug or have a suggestion? Open an issue on GitHub.',
+            ),
+            render: (setting): void => {
+              setting.addButton((button) =>
+                button.setButtonText(t('提交反馈', 'Submit feedback')).onClick(() => openExternal(ISSUES_URL)),
+              );
+            },
+          },
+          {
+            name: t('关于', 'About'),
+            desc: `v${this.plugin.manifest.version} · rockdork`,
+            render: (setting): void => {
+              setting.addButton((button) =>
+                button.setButtonText(t('GitHub 仓库', 'GitHub repository')).onClick(() => openExternal(REPO_URL)),
+              );
+            },
+          },
+        ],
       },
     ];
   }

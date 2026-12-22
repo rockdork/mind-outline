@@ -906,25 +906,6 @@ function makeExtent(sizeOf: (node: MindNode) => NodeSize, vGap: number): (node: 
   return extentOf;
 }
 
-function makeTreeWidth(sizeOf: (node: MindNode) => NodeSize, hGap: number): (node: MindNode) => number {
-  const cache = new Map<string, number>();
-  const widthOf = (node: MindNode): number => {
-    const cached = cache.get(node.id);
-    if (cached !== undefined) return cached;
-    const own = sizeOf(node).width;
-    if (node.collapsed === true || node.children.length === 0) {
-      cache.set(node.id, own);
-      return own;
-    }
-    let maxChild = 0;
-    for (const c of node.children) maxChild = Math.max(maxChild, widthOf(c));
-    const result = own + hGap + maxChild;
-    cache.set(node.id, result);
-    return result;
-  };
-  return widthOf;
-}
-
 function layoutRightwardWith(
   doc: MindDoc,
   sizeOf: (node: MindNode) => NodeSize,
@@ -1040,7 +1021,6 @@ export function layoutMindMap(
   const boxes = new Map<string, LayoutBox>();
   const edges: LayoutEdge[] = [];
   const extentOf = makeExtent(sizeOf, vGap);
-  const treeWidth = makeTreeWidth(sizeOf, hGap);
 
   const placeSide = (
     node: MindNode,
@@ -1108,64 +1088,72 @@ export function layoutMindMap(
     return h;
   };
 
+  const shiftSubtree = (node: MindNode, dy: number): void => {
+    const b = boxes.get(node.id);
+    if (b) b.y += dy;
+    const children = node.collapsed === true ? [] : node.children;
+    for (const c of children) shiftSubtree(c, dy);
+  };
+
+  const placeGroup = (kids: MindNode[], dir: 'left' | 'right', anchor: number): void => {
+    if (kids.length === 0) return;
+    let cursor = -groupHeight(kids) / 2;
+    for (const c of kids) {
+      placeSide(c, dir, anchor, cursor, 1);
+      const cb = boxes.get(c.id);
+      if (cb) cb.parentId = doc.root.id;
+      edges.push({ fromId: doc.root.id, toId: c.id });
+      cursor += extentOf(c) + vGap;
+    }
+    // 让每组一级子节点的首尾中点与根节点中心对齐，避免根节点在两侧之间偏移
+    const first = boxes.get(kids[0].id);
+    const last = boxes.get(kids[kids.length - 1].id);
+    if (!first || !last) return;
+    const mid = (first.y + first.height / 2 + last.y + last.height / 2) / 2;
+    if (mid !== 0) for (const c of kids) shiftSubtree(c, -mid);
+  };
+
   const rootSize = sizeOf(doc.root);
   const kids = doc.root.collapsed === true ? [] : doc.root.children;
   const split = Math.ceil(kids.length / 2);
   const rightKids = kids.slice(0, split);
   const leftKids = kids.slice(split);
-  const rightW = rightKids.reduce((m, n) => Math.max(m, treeWidth(n)), 0);
-  const leftW = leftKids.reduce((m, n) => Math.max(m, treeWidth(n)), 0);
-  const rightH = groupHeight(rightKids);
-  const leftH = groupHeight(leftKids);
-  const contentH = Math.max(rootSize.height, rightH, leftH);
-  const rootLeft =
-    padding + leftW + (leftKids.length > 0 ? hGap : 0);
-  const rootRight = rootLeft + rootSize.width;
-  const contentW =
-    leftW +
-    (leftKids.length > 0 ? hGap : 0) +
-    rootSize.width +
-    (rightKids.length > 0 ? hGap : 0) +
-    rightW;
-  const centerY = padding + contentH / 2;
-
-  if (leftKids.length > 0) {
-    const leftAnchor = rootLeft - hGap;
-    let cursor = centerY - leftH / 2;
-    for (const c of leftKids) {
-      placeSide(c, 'left', leftAnchor, cursor, 1);
-      const cb = boxes.get(c.id);
-      if (cb) cb.parentId = doc.root.id;
-      edges.push({ fromId: doc.root.id, toId: c.id });
-      cursor += extentOf(c) + vGap;
-    }
-  }
-  if (rightKids.length > 0) {
-    const rightAnchor = rootRight + hGap;
-    let cursor = centerY - rightH / 2;
-    for (const c of rightKids) {
-      placeSide(c, 'right', rightAnchor, cursor, 1);
-      const cb = boxes.get(c.id);
-      if (cb) cb.parentId = doc.root.id;
-      edges.push({ fromId: doc.root.id, toId: c.id });
-      cursor += extentOf(c) + vGap;
-    }
-  }
+  placeGroup(leftKids, 'left', -rootSize.width / 2 - hGap);
+  placeGroup(rightKids, 'right', rootSize.width / 2 + hGap);
   boxes.set(doc.root.id, {
     id: doc.root.id,
-    x: rootLeft,
-    y: centerY - rootSize.height / 2,
+    x: -rootSize.width / 2,
+    y: -rootSize.height / 2,
     width: rootSize.width,
     height: rootSize.height,
     depth: 0,
     parentId: null,
   });
 
+  // 根节点始终位于画布中心：两侧内容到根的距离不对称时，用留白补齐较短一侧
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const b of boxes.values()) {
+    minX = Math.min(minX, b.x);
+    maxX = Math.max(maxX, b.x + b.width);
+    minY = Math.min(minY, b.y);
+    maxY = Math.max(maxY, b.y + b.height);
+  }
+  const halfW = Math.max(-minX, maxX);
+  const halfH = Math.max(-minY, maxY);
+  const dx = padding + halfW;
+  const dy = padding + halfH;
+  for (const b of boxes.values()) {
+    b.x += dx;
+    b.y += dy;
+  }
   return {
     boxes,
     edges,
-    width: contentW + padding * 2,
-    height: contentH + padding * 2,
+    width: halfW * 2 + padding * 2,
+    height: halfH * 2 + padding * 2,
   };
 }
 
@@ -1178,84 +1166,99 @@ export function layoutOrg(
   const padding = opts.padding ?? 32;
   const boxes = new Map<string, LayoutBox>();
   const edges: LayoutEdge[] = [];
-  const widthCache = new Map<string, number>();
-  const heightCache = new Map<string, number>();
 
-  const subtreeWidth = (node: MindNode): number => {
-    const cached = widthCache.get(node.id);
-    if (cached !== undefined) return cached;
-    const own = sizeOf(node).width;
-    const children = node.collapsed === true ? [] : node.children;
-    if (children.length === 0) {
-      widthCache.set(node.id, own);
-      return own;
-    }
-    let sum = 0;
-    children.forEach((c, i) => {
-      sum += subtreeWidth(c);
-      if (i < children.length - 1) sum += ORG_SIBLING_GAP;
-    });
-    const result = Math.max(own, sum);
-    widthCache.set(node.id, result);
-    return result;
-  };
+  const visibleChildren = (node: MindNode): MindNode[] =>
+    node.collapsed === true ? [] : node.children;
 
-  const subtreeHeight = (node: MindNode): number => {
-    const cached = heightCache.get(node.id);
-    if (cached !== undefined) return cached;
-    const own = sizeOf(node).height;
-    const children = node.collapsed === true ? [] : node.children;
-    if (children.length === 0) {
-      heightCache.set(node.id, own);
-      return own;
-    }
-    let maxChild = 0;
-    for (const c of children) maxChild = Math.max(maxChild, subtreeHeight(c));
-    const result = own + ORG_LEVEL_GAP + maxChild;
-    heightCache.set(node.id, result);
-    return result;
-  };
-
-  const place = (node: MindNode, blockLeft: number, top: number, depth: number): void => {
+  // 同一层使用统一行高（取该层最高节点），多行节点不会把下一层挤成阶梯
+  const rowHeights: number[] = [];
+  const collectRows = (node: MindNode, depth: number): void => {
     const s = sizeOf(node);
-    const bw = subtreeWidth(node);
-    const x = blockLeft + (bw - s.width) / 2;
+    rowHeights[depth] = Math.max(rowHeights[depth] ?? 0, s.height);
+    for (const c of visibleChildren(node)) collectRows(c, depth + 1);
+  };
+  collectRows(doc.root, 0);
+  const levelY: number[] = [];
+  let totalChildHeight = 0;
+  for (let d = 0; d < rowHeights.length; d += 1) {
+    levelY[d] = totalChildHeight;
+    totalChildHeight += rowHeights[d];
+    if (d < rowHeights.length - 1) totalChildHeight += ORG_LEVEL_GAP;
+  }
+
+  interface OrgMetric {
+    width: number;
+    /** 节点中心相对子树左边界的偏移 */
+    rootCenter: number;
+    children: { node: MindNode; offset: number }[];
+  }
+  const metrics = new Map<string, OrgMetric>();
+
+  const measure = (node: MindNode): OrgMetric => {
+    const cached = metrics.get(node.id);
+    if (cached) return cached;
+    const s = sizeOf(node);
+    const kids = visibleChildren(node);
+    if (kids.length === 0) {
+      const m: OrgMetric = { width: s.width, rootCenter: s.width / 2, children: [] };
+      metrics.set(node.id, m);
+      return m;
+    }
+    const childInfo: { node: MindNode; offset: number; center: number; width: number }[] = [];
+    let cursor = 0;
+    for (const c of kids) {
+      const cm = measure(c);
+      childInfo.push({ node: c, offset: cursor, center: cursor + cm.rootCenter, width: cm.width });
+      cursor += cm.width + ORG_SIBLING_GAP;
+    }
+    const childTotal = cursor - ORG_SIBLING_GAP;
+    // 父节点对齐首尾子节点中心的中点，而不是整块子树宽度
+    const parentCenter =
+      (childInfo[0].center + childInfo[childInfo.length - 1].center) / 2;
+    const left = Math.min(0, parentCenter - s.width / 2);
+    const right = Math.max(childTotal, parentCenter + s.width / 2);
+    const shift = -left;
+    const m: OrgMetric = {
+      width: right - left,
+      rootCenter: parentCenter + shift,
+      children: childInfo.map((ci) => ({ node: ci.node, offset: ci.offset + shift })),
+    };
+    metrics.set(node.id, m);
+    return m;
+  };
+
+  const rootMetric = measure(doc.root);
+  const halfW = Math.max(rootMetric.rootCenter, rootMetric.width - rootMetric.rootCenter);
+  const blockLeft = padding + halfW - rootMetric.rootCenter;
+
+  const place = (node: MindNode, depth: number, left: number): void => {
+    const s = sizeOf(node);
+    const m = metrics.get(node.id);
+    if (!m) return;
+    const rowH = rowHeights[depth] ?? s.height;
     boxes.set(node.id, {
       id: node.id,
-      x,
-      y: top,
+      x: left + m.rootCenter - s.width / 2,
+      y: padding + levelY[depth] + (rowH - s.height) / 2,
       width: s.width,
       height: s.height,
       depth,
       parentId: null,
     });
-    const children = node.collapsed === true ? [] : node.children;
-    if (children.length === 0) return;
-    let total = 0;
-    children.forEach((c, i) => {
-      total += subtreeWidth(c);
-      if (i < children.length - 1) total += ORG_SIBLING_GAP;
-    });
-    let cursor = blockLeft + (bw - total) / 2;
-    const childTop = top + s.height + ORG_LEVEL_GAP;
-    for (const c of children) {
-      const cw = subtreeWidth(c);
-      place(c, cursor, childTop, depth + 1);
-      const cb = boxes.get(c.id);
+    for (const child of m.children) {
+      place(child.node, depth + 1, left + child.offset);
+      const cb = boxes.get(child.node.id);
       if (cb) cb.parentId = node.id;
-      edges.push({ fromId: node.id, toId: c.id });
-      cursor += cw + ORG_SIBLING_GAP;
+      edges.push({ fromId: node.id, toId: child.node.id });
     }
   };
+  place(doc.root, 0, blockLeft);
 
-  const rootW = subtreeWidth(doc.root);
-  const rootH = subtreeHeight(doc.root);
-  place(doc.root, padding, padding, 0);
   return {
     boxes,
     edges,
-    width: rootW + padding * 2,
-    height: rootH + padding * 2,
+    width: halfW * 2 + padding * 2,
+    height: totalChildHeight + padding * 2,
   };
 }
 

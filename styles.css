@@ -2789,3 +2789,11 @@ button.om-theme-option.is-active {
   --om-export-root-bg: #c0cdda;
   --om-export-root-text: #171a1f;
 }
+
+/* ---------- 设置中心：分组 ---------- */
+/* 常规块无小标题；支持块的小标题使用更小、更轻的字重（统一设计规范） */
+.setting-group.om-settings-group .setting-item-heading .setting-item-name {
+  font-size: var(--font-ui-smaller);
+  font-weight: 500;
+  color: var(--text-muted);
+}

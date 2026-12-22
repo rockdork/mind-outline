@@ -520,6 +520,88 @@ test('布局：组织结构图向下排列，子节点在父节点下方同一�
   assert.ok(layout.height > ab.y + ab.height);
 });
 
+test('布局：左右分布根节点居中，两侧一级分支围绕根节点对齐', () => {
+  let doc = createDoc('中心主题');
+  const add = (parent: string, text: string): string => {
+    const r = addChild(doc, parent, text);
+    doc = r.doc;
+    return r.nodeId!;
+  };
+  const a = add(doc.root.id, '产品规划');
+  const b = add(doc.root.id, '设计');
+  const c = add(doc.root.id, '研发');
+  const d = add(doc.root.id, '上线运营');
+  const a1 = add(a, '需求调研');
+  add(a, '里程碑');
+  add(a, '验收标准');
+  add(a1, '用户访谈');
+  add(a1, '竞品分析');
+  add(c, '前端');
+  add(c, '后端');
+  add(c, '测试');
+  add(d, '发布');
+  add(d, '数据复盘');
+  void b;
+  const size = (n: MindNode): { width: number; height: number } => ({
+    width: 50 + n.text.length * 10,
+    height: 30,
+  });
+  const layout = layoutMindMap(doc, size, { hGap: 40, vGap: 10, padding: 24 });
+  const root = layout.boxes.get(doc.root.id)!;
+  const rootCx = root.x + root.width / 2;
+  const rootCy = root.y + root.height / 2;
+  assert.ok(Math.abs(rootCx - layout.width / 2) < 1e-6, '根节点横向居中');
+  assert.ok(Math.abs(rootCy - layout.height / 2) < 1e-6, '根节点纵向居中');
+  const direct = doc.root.children.map((n) => layout.boxes.get(n.id)!);
+  const right = direct.filter((x) => x.x >= root.x + root.width).sort((p, q) => p.y - q.y);
+  const left = direct.filter((x) => x.x + x.width <= root.x).sort((p, q) => p.y - q.y);
+  assert.ok(left.length >= 1 && right.length >= 1);
+  for (const group of [left, right]) {
+    const mid =
+      (group[0].y + group[0].height / 2 + group[group.length - 1].y + group[group.length - 1].height / 2) / 2;
+    assert.ok(Math.abs(mid - rootCy) < 1e-6, '一级分支首尾中点对齐根节点');
+  }
+});
+
+test('布局：组织结构图父节点对齐子节点中心，同层节点保持同一水平行', () => {
+  let doc = createDoc('中心主题');
+  const add = (parent: string, text: string): string => {
+    const r = addChild(doc, parent, text);
+    doc = r.doc;
+    return r.nodeId!;
+  };
+  const a = add(doc.root.id, '产品规划');
+  const b = add(doc.root.id, '设计');
+  const a1 = add(a, '需求调研');
+  const a2 = add(a, '里程碑');
+  const a3 = add(a, '验收标准');
+  add(a1, '用户访谈');
+  add(a1, '竞品分析');
+  add(b, '信息架构');
+  void a2;
+  void a3;
+  const size = (n: MindNode): { width: number; height: number } => ({
+    width: 50 + n.text.length * 10,
+    height: n.id === a ? 76 : 30,
+  });
+  const layout = layoutTree({ ...doc, layout: 'org' }, size, { padding: 20 });
+  const root = layout.boxes.get(doc.root.id)!;
+  assert.ok(Math.abs(root.x + root.width / 2 - layout.width / 2) < 1e-6, '根节点横向居中');
+  const aBox = layout.boxes.get(a)!;
+  const aKids = doc.root.children
+    .find((n) => n.id === a)!
+    .children.map((n) => layout.boxes.get(n.id)!)
+    .sort((p, q) => p.x - q.x);
+  const childMid =
+    (aKids[0].x + aKids[0].width / 2 + aKids[aKids.length - 1].x + aKids[aKids.length - 1].width / 2) / 2;
+  assert.ok(Math.abs(aBox.x + aBox.width / 2 - childMid) < 1e-6, '父节点对齐首尾子节点中点');
+  const level1 = [a, b].map((id) => layout.boxes.get(id)!);
+  assert.ok(
+    Math.abs(level1[0].y + level1[0].height / 2 - (level1[1].y + level1[1].height / 2)) < 1e-6,
+    '同层节点中心对齐',
+  );
+});
+
 test('结构设置：setDocLayout 切换与序列化往返，非法字段忽略', () => {
   const { doc } = seed();
   const left = setDocLayout(doc, { layout: 'left' });
