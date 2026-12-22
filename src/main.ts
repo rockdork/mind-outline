@@ -450,7 +450,7 @@ export default class MindPlugin extends Plugin {
       const vh = viewport.clientHeight;
       if (vw <= 0 || vh <= 0) return;
       const t = embedTransform(view, fit, vw, vh);
-      world.style.transform = `translate(${t.tx}px, ${t.ty}px) scale(${t.scale})`;
+      world.setCssStyles({ transform: `translate(${t.tx}px, ${t.ty}px) scale(${t.scale})` });
       if (pctEl) pctEl.textContent = `${Math.round(view.k * 100)}%`;
     };
 
@@ -673,8 +673,8 @@ export default class MindPlugin extends Plugin {
       // 尺寸属性由 Obsidian 在创建嵌入之后写入，渲染时再读
       const size = parseEmbedSize(el);
       const vs = embedViewportSize(contentW, contentH, size);
-      host.style.width = vs.width > 0 ? `${vs.width}px` : '';
-      if (viewport) viewport.style.height = `${vs.height}px`;
+      host.setCssStyles({ width: vs.width > 0 ? `${vs.width}px` : '' });
+      if (viewport) viewport.setCssStyles({ height: `${vs.height}px` });
       world?.replaceChildren(svgEl);
 
       const vw = viewport?.clientWidth ?? 0;

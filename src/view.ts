@@ -462,8 +462,13 @@ export class MindFileView extends FileView {
   private async waitForPluginStyles(): Promise<void> {
     const ready = (): boolean => {
       const probe = createDiv({ cls: 'om-root' });
-      probe.style.cssText =
-        'position:absolute;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none;';
+      probe.setCssStyles({
+        position: 'absolute',
+        left: '-9999px',
+        top: '-9999px',
+        visibility: 'hidden',
+        pointerEvents: 'none',
+      });
       document.body.appendChild(probe);
       const ok = getComputedStyle(probe).getPropertyValue('--om-root-bg').trim() !== '';
       probe.remove();
@@ -2689,7 +2694,7 @@ export class MindFileView extends FileView {
         const sr = this.outlineEl.createDiv({ cls: 'om-ol-summary' });
         sr.dataset.parent = sm.parentId;
         sr.dataset.id = sm.id;
-        sr.style.paddingLeft = `${8 + (f.depth + 1) * OUTLINE_INDENT}px`;
+        sr.setCssStyles({ paddingLeft: `${8 + (f.depth + 1) * OUTLINE_INDENT}px` });
         sr.createSpan({ cls: 'om-ol-summary-bracket', text: '⟿' });
         sr.createSpan({ cls: 'om-ol-summary-text', text: sm.text });
       }
