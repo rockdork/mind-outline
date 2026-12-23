@@ -977,7 +977,6 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   position: absolute;
   display: inline-block;
   width: max-content;
-  max-width: 274px;
   cursor: pointer;
   user-select: none;
 }
@@ -1384,10 +1383,11 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   transform: translate(-50%, -50%) scale(1.06);
 }
 
-/* 编辑输入框 */
-.om-node-input {
+/* 编辑输入框（多行 textarea：随内容实时变宽变高，长内容正常折行不被裁切） */
+textarea.om-node-input {
   position: absolute;
   box-sizing: border-box;
+  display: block;
   margin: 0;
   padding: 8px 14px;
   border-radius: 10px;
@@ -1399,12 +1399,18 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   font-family: inherit;
   outline: none;
   box-shadow: none;
-  z-index: 5;
+  z-index: 6;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  min-height: 0;
 }
 
 /* 保持 1px 细边框，只留一圈很淡的强调色光晕 */
-.om-node-input:focus,
-.om-node-input:focus-visible {
+textarea.om-node-input:focus,
+textarea.om-node-input:focus-visible {
   border: 1px solid var(--om-accent);
   outline: none;
   box-shadow: 0 0 0 3px var(--om-accent-soft);

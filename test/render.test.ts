@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEdgePaths, edgePath } from '../src/render.ts';
+import {
+  TEXT_MAX_WIDTH,
+  TEXT_MAX_WIDTH_FLOOR,
+  autoNodeBoxWidth,
+  autoTextMaxWidth,
+  autoTextMaxWidthCss,
+  buildEdgePaths,
+  edgePath,
+  editorBoxWidth,
+  wrapTextLines,
+} from '../src/render.ts';
 import type { Rect } from '../src/render.ts';
 
 const rect = (x: number, y: number, w = 100, h = 30): Rect => ({ x, y, width: w, height: h });
@@ -90,4 +100,56 @@ test('连线：多子节点时父节点到干线是水平直线，不因均值�
   const connector = paths.find((p) => p.startsWith('M 100 505 H '));
   assert.ok(connector, '父节点到干线应有水平直线段');
   assert.ok(!connector!.includes('Q'), '父节点到干线不应拐弯');
+});
+
+test('自动宽度上限：宽窗口取 420px，窄窗口按 40vw 收缩且不低于 280px', () => {
+  assert.equal(autoTextMaxWidth(1440), TEXT_MAX_WIDTH);
+  assert.equal(autoTextMaxWidth(1024), Math.round(1024 * 0.4));
+  assert.equal(autoTextMaxWidth(600), TEXT_MAX_WIDTH_FLOOR);
+  assert.equal(autoTextMaxWidth(390), TEXT_MAX_WIDTH_FLOOR);
+  assert.equal(autoTextMaxWidth(0), TEXT_MAX_WIDTH, '非法视口回退宽窗口上限');
+  assert.equal(autoTextMaxWidth(Number.NaN), TEXT_MAX_WIDTH);
+});
+
+test('自动宽度 CSS：与常量同源，带图标预留时用 calc 扣除', () => {
+  assert.equal(autoTextMaxWidthCss(), 'clamp(280px, 40vw, 420px)');
+  assert.equal(autoTextMaxWidthCss(22), 'calc(clamp(280px, 40vw, 420px) - 22px)');
+});
+
+test('节点自动宽度：短文本贴合单行，超宽封顶折行，空节点保留最小宽度', () => {
+  const chrome = 30;
+  assert.equal(autoNodeBoxWidth(80, chrome, 96), 110, '短文本宽度 = 文字宽 + 固定占位');
+  assert.equal(autoNodeBoxWidth(0, chrome, 96), 96, '空文本不低于最小宽度');
+  assert.equal(autoNodeBoxWidth(600, chrome, 96, 420), 450, '超过 420px 后宽度封顶，改为折行');
+  assert.equal(autoNodeBoxWidth(420, chrome, 96, 420), 450, '刚好等于上限时不额外加宽');
+});
+
+test('编辑框宽度：随输入实时变宽，到上限封顶；手动固定宽度覆盖自适应', () => {
+  const chrome = 30;
+  const at = (textWidth: number) => editorBoxWidth(textWidth, chrome, undefined, 96, 420);
+  assert.equal(at(40), 96, '很短的输入不低于最小宽度');
+  assert.ok(at(120) > at(60), '输入变长时编辑框变宽');
+  assert.equal(at(120), 150);
+  assert.equal(at(250), 280);
+  assert.equal(at(900), 450, '超过最大文字宽度后宽度不再增长（交给折行与增高）');
+  assert.equal(editorBoxWidth(900, chrome, 320, 96, 420), 320, '手动固定宽度不随输入变化');
+  assert.equal(editorBoxWidth(40, chrome, 320, 96, 420), 320);
+});
+
+test('超宽折行：最大宽度内保持单行，超过后按宽度分行', () => {
+  // Node 环境没有 canvas，measureTextWidth 回退为每字 14 * 0.6 = 8.4px
+  const font = '14px sans-serif';
+  const short = '这是一段没有超过最大宽度的短文字';
+  assert.equal(wrapTextLines(short, 420, font).length, 1);
+  const long = short.repeat(4);
+  const lines = wrapTextLines(long, 420, font);
+  assert.ok(lines.length > 1, '超过最大宽度后应折成多行');
+  for (const l of lines) {
+    assert.ok(l.length * 8.4 <= 420, `每行宽度不超过上限：${l}`);
+  }
+  assert.equal(lines.join(''), long, '折行不丢字');
+  // 窄窗口缩小上限后，原本单行的文字会提前折行
+  assert.equal(wrapTextLines(short, 280, font).length, 1);
+  const medium = short.repeat(5); // 80 字，约 672px：420px 上限折 2 行，280px 上限折 3 行
+  assert.ok(wrapTextLines(medium, 280, font).length > wrapTextLines(medium, 420, font).length);
 });
