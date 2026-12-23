@@ -119,7 +119,7 @@ Command palette → search "Mind Outline":
 | Node icon | Cmd/Ctrl+E, toolbar tag icon, or right-click → 设置图标…; grouped color SVG icons (priority/tag/progress/flag/star/month) with search, batch, remove; stored as `icon` field, not emoji text |
 | Context menu | Right-click a map node or outline row: rename / add child / add sibling / move up one / move down one / set icon / strikethrough / collapse or expand / indent / outdent / copy branch as Markdown / export branch as Markdown / delete; blank right-click keeps Obsidian’s default menu |
 | Copy / export branch | Right-click a node → 复制分支为 Markdown (or command palette: Copy selected branch as Markdown): the node becomes `# root` plus an indented list using the same rules as full export (strikethrough / links / notes / summaries); paste into a note as structured text or import it back into `.mind`; 导出分支为 Markdown 文件… downloads a `.md` file |
-| Tidy levels | Right pill 更多 menu or command palette: collapse all, expand to level 1 / 2 / 3, expand all; works in both map and outline, root always stays visible |
+| Tidy levels | Right pill Tidy levels icon menu or command palette: collapse all, expand to level 1 / 2 / 3, expand all; works in both map and outline, root always stays visible |
 | Delete | Delete / Backspace (root cannot be deleted) |
 | Drag to restructure | Drop on a target using vertical zones: top edge → insert before target (top insertion line), bottom edge → insert after target (bottom insertion line), middle → become its child (highlight); in the org-chart layout the zones are horizontal (left/right edges → left/right insertion bars); the root only accepts children; dropping on blank space or inside the dragged subtree cancels; no-op drops create no extra undo step |
 | View mode memory | Each `.mind` remembers whether you left it in map or outline and reopens in that mode |
@@ -129,7 +129,7 @@ Command palette → search "Mind Outline":
 | Fit view | Bottom-right "fit" button or command |
 | Structure, branch lines & style | Structure icon in the top-left floating capsule opens a panel to the right: layouts Right / Left / Mind map (split) / Org chart (down), branch styles Elbow / Curve, and four plain style presets (Paper / Ink / Sage / Slate; default follows the Obsidian theme) with very light shadows and gradient root; saved in the `.mind` and mirrored by export and embeds |
 | Top-left capsule | Floats at the top-left of the canvas: two view icon buttons (Map / Outline, always visible, active one highlighted, hover tooltip shows the name) and structure/branch |
-| Top-right capsule | Floats at the top-right: undo, redo, focus, export (own menu: PNG / SVG / Markdown outline / OPML / FreeMind / Mermaid), more (show/hide grid background; tidy levels — collapse all / expand to levels 1–3 / expand all; import — Markdown outline / OPML (Mubu / MindNode etc.) / FreeMind, creating a new `.mind` file; Settings opens this plugin's settings page); click outside or Esc to close |
+| Top-right capsule | Floats at the top-right: undo, redo, focus, export (own menu: PNG / SVG / Markdown outline / OPML / FreeMind / Mermaid), tidy levels (own icon menu: collapse all / expand to levels 1–3 / expand all), more (show/hide grid background; import — Markdown outline / OPML (Mubu / MindNode etc.) / FreeMind, creating a new `.mind` file; Settings opens this plugin's settings page); click outside or Esc to close |
 | Settings | See [Settings](#settings) |
 
 ## Settings

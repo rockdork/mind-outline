@@ -787,7 +787,16 @@ export class MindFileView extends FileView {
       },
     ]);
 
-    // 更多：网格背景 / 整理层级 / 导入 / 设置中心
+    // 整理层级：从更多菜单独立出来，做成紧凑图标按钮 + 下拉菜单
+    mkMenu('gitBranch', t('整理层级', 'Organize levels'), [
+      { title: t('全部折叠', 'Collapse all'), icon: 'chevronDown', onClick: () => this.publicCollapseAll() },
+      { title: t('展开到第 1 层', 'Expand to level 1'), onClick: () => this.publicExpandToDepth(1) },
+      { title: t('展开到第 2 层', 'Expand to level 2'), onClick: () => this.publicExpandToDepth(2) },
+      { title: t('展开到第 3 层', 'Expand to level 3'), onClick: () => this.publicExpandToDepth(3) },
+      { title: t('全部展开', 'Expand all'), icon: 'chevronUp', separatorBefore: true, onClick: () => this.publicExpandAll() },
+    ]);
+
+    // 更多：网格背景 / 导入 / 设置中心
     const moreWrap = this.topbarEl.createDiv({ cls: 'om-more-group' });
     this.moreBtn = moreWrap.createEl('button', {
       cls: 'om-tbtn om-more-btn',
@@ -828,28 +837,6 @@ export class MindFileView extends FileView {
       this.toggleGridBackground();
     });
     this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
-    // 一键整理层级：全部折叠 / 展开到第 N 层 / 全部展开
-    const levelItems: {
-      iconName: Parameters<typeof icon>[0] | null;
-      label: string;
-      run: () => void;
-    }[] = [
-      { iconName: 'chevronDown', label: t('全部折叠', 'Collapse all'), run: () => this.publicCollapseAll() },
-      { iconName: null, label: t('展开到第 1 层', 'Expand to level 1'), run: () => this.publicExpandToDepth(1) },
-      { iconName: null, label: t('展开到第 2 层', 'Expand to level 2'), run: () => this.publicExpandToDepth(2) },
-      { iconName: null, label: t('展开到第 3 层', 'Expand to level 3'), run: () => this.publicExpandToDepth(3) },
-      { iconName: 'chevronUp', label: t('全部展开', 'Expand all'), run: () => this.publicExpandAll() },
-    ];
-    for (const it of levelItems) {
-      const b = mkMoreItem(it.iconName, it.label);
-      b.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.closeMoreMenu();
-        it.run();
-      });
-    }
-    this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
     const mkMoreHeading = (label: string): HTMLElement =>
       this.moreMenuEl.createDiv({ cls: 'om-more-heading', text: label });
     const mkMoreAction = (iconName: Parameters<typeof icon>[0] | null, label: string, run: () => void): void => {
@@ -863,7 +850,6 @@ export class MindFileView extends FileView {
     };
 
     // 导入：读取库内文件，在源文件同目录生成新的 .mind（不改当前图）
-    this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
     mkMoreHeading(t('导入（生成新 .mind 文件）', 'Import (creates a new .mind file)'));
     mkMoreAction('fileText', t('从 Markdown 大纲导入（.md）', 'Import Markdown outline (.md)'), () =>
       this.plugin.pickImportFile('markdown'),
