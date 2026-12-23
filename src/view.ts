@@ -641,22 +641,19 @@ export class MindFileView extends FileView {
       return b;
     };
 
-    // 左上胶囊：视图切换（导图 / 大纲两个按钮并排常显，当前视图高亮）+ 结构/分支线
+    // 左上胶囊：视图切换（导图 / 大纲两个图标按钮常显，当前视图高亮）+ 结构/分支线
     const viewSwitch = this.toolbarEl.createDiv({
       cls: 'om-view-switch',
       attr: { role: 'group', 'aria-label': t('视图切换', 'View switch') },
     });
-    const mkModeBtn = (mode: Mode, label: string): HTMLButtonElement => {
-      const b = viewSwitch.createEl('button', {
-        cls: 'om-tbtn om-mode-btn',
-        text: label,
-        attr: { type: 'button', title: label, 'aria-label': label, 'aria-pressed': 'false' },
-      });
-      b.addEventListener('click', () => this.setMode(mode));
+    const mkModeBtn = (mode: Mode, iconName: Parameters<typeof icon>[0], label: string): HTMLButtonElement => {
+      const b = mk(iconName, label, () => this.setMode(mode), viewSwitch);
+      b.classList.add('om-mode-btn');
+      b.setAttribute('aria-pressed', 'false');
       return b;
     };
-    this.modeMapBtn = mkModeBtn('map', t('导图', 'Map'));
-    this.modeOutlineBtn = mkModeBtn('outline', t('大纲', 'Outline'));
+    this.modeMapBtn = mkModeBtn('map', 'map', t('导图', 'Map'));
+    this.modeOutlineBtn = mkModeBtn('outline', 'list', t('大纲', 'Outline'));
     this.toolbarEl.createDiv({ cls: 'om-sep' });
     const structureWrap = this.toolbarEl.createDiv({ cls: 'om-structure-wrap' });
     this.structureBtnEl = mk(

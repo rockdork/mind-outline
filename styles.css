@@ -102,23 +102,12 @@
   border-radius: 8px;
 }
 
-/* 视图切换：导图 / 大纲两个按钮同时显示，当前视图高亮选中（不循环切换） */
+/* 视图切换：导图 / 大纲两个图标按钮同时显示，当前视图高亮选中（不循环切换） */
 .om-view-switch {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-}
-
-.om-root .om-rail button.om-tbtn.om-mode-btn {
-  width: 38px;
-  height: 24px;
-  padding: 0;
-  border-radius: 7px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.02em;
 }
 
 /* ---------------- 右上悬浮胶囊：撤销 / 重做 / 导出 / 更多 ---------------- */
