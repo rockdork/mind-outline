@@ -665,7 +665,7 @@ export class MindFileView extends FileView {
     this.structureBtnEl.classList.add('om-structure-btn');
     this.structureBtnEl.setAttribute('aria-expanded', 'false');
 
-    // 右上胶囊：撤销 / 重做 / 聚焦 / 更多（网格背景、整理层级、导出、导入、设置中心）
+    // 右上胶囊：撤销 / 重做 / 聚焦 / 导出 / 更多（网格背景、整理层级、导入、设置中心）
     this.topbarEl = this.mainEl.createDiv({ cls: 'om-topbar' });
     this.undoBtn = mk('undo', t('撤销 (Cmd/Ctrl+Z)', 'Undo (Cmd/Ctrl+Z)'), () => this.undo(), this.topbarEl);
     this.redoBtn = mk('redo', t('重做 (Cmd/Ctrl+Shift+Z)', 'Redo (Cmd/Ctrl+Shift+Z)'), () => this.redo(), this.topbarEl);
@@ -722,7 +722,72 @@ export class MindFileView extends FileView {
     });
     this.findEl.querySelector('.om-find-btn:last-child')!.appendChild(icon('x'));
 
-    // 更多：网格背景 / 整理层级 / 导出 / 导入 / 设置中心
+    const mkMenu = (
+      name: Parameters<typeof icon>[0],
+      label: string,
+      items: { title: string; onClick: () => void; icon?: string; separatorBefore?: boolean }[],
+      host: HTMLElement = this.topbarEl,
+    ): HTMLButtonElement => {
+      const b = host.createEl('button', {
+        cls: 'om-tbtn',
+        attr: { type: 'button', 'aria-label': label, title: label },
+      });
+      b.appendChild(icon(name));
+      b.addEventListener('click', (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+        const menu = new Menu();
+        for (const it of items) {
+          if (it.separatorBefore) menu.addSeparator();
+          menu.addItem((item) => {
+            item.setTitle(it.title).onClick(() => {
+              it.onClick();
+            });
+            if (it.icon) item.setIcon(it.icon);
+            return item;
+          });
+        }
+        menu.showAtMouseEvent(evt);
+      });
+      return b;
+    };
+
+    // 导出：图片 + 通用格式（独立按钮，不进三点菜单）
+    mkMenu('download', t('导出', 'Export'), [
+      {
+        title: t('导出为 PNG 图片', 'Export as PNG'),
+        icon: 'image',
+        onClick: () => void this.exportImage('png'),
+      },
+      {
+        title: t('导出为 SVG 图片', 'Export as SVG'),
+        icon: 'download',
+        onClick: () => void this.exportImage('svg'),
+      },
+      {
+        title: t('导出为 Markdown 大纲（.md）', 'Export as Markdown outline (.md)'),
+        icon: 'file-text',
+        separatorBefore: true,
+        onClick: () => void this.plugin.exportExternal('markdown'),
+      },
+      {
+        title: t('导出为 OPML（幕布 / MindNode 等）', 'Export as OPML (Mubu / MindNode etc.)'),
+        icon: 'file-text',
+        onClick: () => void this.plugin.exportExternal('opml'),
+      },
+      {
+        title: t('导出为 FreeMind（.mm）', 'Export as FreeMind (.mm)'),
+        icon: 'file-text',
+        onClick: () => void this.plugin.exportExternal('freemind'),
+      },
+      {
+        title: t('导出为 Mermaid mindmap（.mmd）', 'Export as Mermaid mindmap (.mmd)'),
+        icon: 'file-text',
+        onClick: () => void this.plugin.exportExternal('mermaid'),
+      },
+    ]);
+
+    // 更多：网格背景 / 整理层级 / 导入 / 设置中心
     const moreWrap = this.topbarEl.createDiv({ cls: 'om-more-group' });
     this.moreBtn = moreWrap.createEl('button', {
       cls: 'om-tbtn om-more-btn',
@@ -796,23 +861,6 @@ export class MindFileView extends FileView {
         run();
       });
     };
-
-    // 导出（图片 + 通用格式）
-    mkMoreHeading(t('导出', 'Export'));
-    mkMoreAction('image', t('导出为 PNG 图片', 'Export as PNG'), () => void this.exportImage('png'));
-    mkMoreAction('download', t('导出为 SVG 图片', 'Export as SVG'), () => void this.exportImage('svg'));
-    mkMoreAction('fileText', t('导出为 Markdown 大纲（.md）', 'Export as Markdown outline (.md)'), () =>
-      void this.plugin.exportExternal('markdown'),
-    );
-    mkMoreAction('fileText', t('导出为 OPML（幕布 / MindNode 等）', 'Export as OPML (Mubu / MindNode etc.)'), () =>
-      void this.plugin.exportExternal('opml'),
-    );
-    mkMoreAction('fileText', t('导出为 FreeMind（.mm）', 'Export as FreeMind (.mm)'), () =>
-      void this.plugin.exportExternal('freemind'),
-    );
-    mkMoreAction('fileText', t('导出为 Mermaid mindmap（.mmd）', 'Export as Mermaid mindmap (.mmd)'), () =>
-      void this.plugin.exportExternal('mermaid'),
-    );
 
     // 导入：读取库内文件，在源文件同目录生成新的 .mind（不改当前图）
     this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
