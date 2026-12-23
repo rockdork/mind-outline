@@ -110,6 +110,8 @@ export interface NodeElParams {
   italic?: boolean;
   underline?: boolean;
   highlight?: string;
+  /** 手动指定的节点宽度（像素）；缺省按文字内容自动收窄 */
+  width?: number;
   /** 有备注时在文字后显示一个小标记按钮 */
   note?: boolean;
   /** 有链接时在文字后显示一个小链图标按钮 */
@@ -147,7 +149,14 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   if (p.highlight) span.classList.add(`om-hl-${p.highlight}`);
   span.textContent = isEmpty ? t('空白', 'Empty') : p.text;
   const reserve = hasIcon ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
-  span.setCssStyles({ maxWidth: `${TEXT_MAX_WIDTH - reserve}px` });
+  if (p.width && p.width > 0) {
+    // 手动拉宽：节点容器固定宽度，文字按容器剩余宽度换行
+    node.classList.add('has-width');
+    node.setCssStyles({ width: `${p.width}px`, maxWidth: 'none' });
+    span.setCssStyles({ maxWidth: 'none' });
+  } else {
+    span.setCssStyles({ maxWidth: `${TEXT_MAX_WIDTH - reserve}px` });
+  }
   body.appendChild(span);
   if (p.link) {
     // 链接标记：点击跳转
@@ -204,6 +213,14 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
   // 用 SVG 图标而不是文字「+」，保证在圆形按钮里水平垂直都严格居中
   add.appendChild(icon('plus', 'om-quick-ic'));
   node.appendChild(add);
+  // 右下角宽度拖拽手柄：拖动拉宽/收窄节点，双击恢复按内容自适应
+  const resize = createDiv({
+    cls: 'om-node-resize',
+    attr: {
+      title: t('拖动调整宽度（双击恢复自动）', 'Drag to resize width (double-click to reset)'),
+    },
+  });
+  node.appendChild(resize);
   return node;
 }
 
@@ -543,6 +560,7 @@ export function measureExpandedLayout(doc: MindDoc): {
         italic: n.italic,
         underline: n.underline,
         highlight: n.highlight,
+        width: n.width,
         note: !!n.note,
       });
       layer.appendChild(el);

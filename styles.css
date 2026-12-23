@@ -982,6 +982,51 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   user-select: none;
 }
 
+/* 节点宽度手柄：右下角小折角，悬浮或选中节点时出现，横向拖动调宽（双击恢复自动） */
+.om-node-resize {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 18px;
+  height: 18px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.om-node-resize::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--om-node-border-hover);
+  border-bottom: 1.5px solid var(--om-node-border-hover);
+  border-bottom-right-radius: 2px;
+  opacity: 0.8;
+  transition: border-color 0.12s ease;
+}
+
+.om-node:hover .om-node-resize,
+.om-node.is-selected .om-node-resize {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.om-node-resize:hover::after {
+  border-color: var(--om-accent);
+  opacity: 1;
+}
+
+.om-map.om-editing .om-node-resize {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .om-node-body {
   box-sizing: border-box;
   display: flex;
@@ -1574,8 +1619,14 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
 }
 .om-ol-text.is-done.is-underline { text-decoration-line: underline line-through; }
 
-.om-ol-text:focus {
+.om-ol-text:focus:not([class*="om-hl-"]) {
   background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+/* 聚焦编辑时保留高亮底色（否则 :focus 的透明底会盖掉高亮，深色主题下文字变成黑底黑字） */
+.om-ol-text[class*="om-hl-"]:focus {
   box-shadow: none;
   outline: none;
 }

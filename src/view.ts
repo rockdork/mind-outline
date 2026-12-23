@@ -44,6 +44,7 @@ import {
   setDone,
   setHighlight,
   setNodeIcon,
+  setNodeWidth,
   setNote,
   addSummary,
   checkSummaryRange,
@@ -156,6 +157,7 @@ type Mode = 'map' | 'outline';
 type Interaction =
   | { kind: 'pan'; startX: number; startY: number; startTx: number; startTy: number }
   | { kind: 'node'; id: string; startX: number; startY: number; moved: boolean }
+  | { kind: 'resize'; id: string; startX: number; startWidth: number; moved: boolean }
   | { kind: 'marquee'; startX: number; startY: number; base: Set<string> };
 
 export class MindFileView extends FileView {
@@ -1097,6 +1099,18 @@ export class MindFileView extends FileView {
     // 导致拿不到节点、双击不进入编辑、右键菜单也不出现。
     this.mapAreaEl.addEventListener('dblclick', (e) => {
       const t = e.target as HTMLElement;
+      const rz = t.closest<HTMLElement>('.om-node-resize');
+      if (rz) {
+        // 双击宽度手柄：恢复按内容自适应宽度
+        const el = rz.closest<HTMLElement>('.om-node');
+        const id = el?.dataset.id;
+        if (id) {
+          const next = setNodeWidth(this.doc, id, null);
+          if (next !== this.doc) this.commit(next);
+          this.setSelected(id);
+        }
+        return;
+      }
       if (
         t.closest('.om-collapse') ||
         t.closest('.om-node-input') ||
@@ -2222,6 +2236,7 @@ export class MindFileView extends FileView {
         italic: node.italic,
         underline: node.underline,
         highlight: node.highlight,
+        width: node.width,
         note: !!node.note,
         link: !!node.link,
       });
@@ -2947,7 +2962,11 @@ export class MindFileView extends FileView {
     this.applySelection(ids, primary);
   }
 
-  private applySelection(ids: Set<string>, primary: string | null): void {
+  private applySelection(
+    ids: Set<string>,
+    primary: string | null,
+    opts: { ensureVisible?: boolean } = {},
+  ): void {
     this.selectedIds = ids;
     this.selectedId = primary;
     // 聚焦状态下点到分支外的节点：改为聚焦那个节点（根节点 / 取消选中则退出聚焦）
@@ -2962,7 +2981,7 @@ export class MindFileView extends FileView {
     this.refreshSelectionClasses();
     this.applyHighlightState();
     this.updateToolbar();
-    if (primary) this.ensureVisible(primary);
+    if (primary && opts.ensureVisible !== false) this.ensureVisible(primary);
   }
 
   private refreshSelectionClasses(): void {
@@ -3150,6 +3169,32 @@ export class MindFileView extends FileView {
 
   private onPointerDown(e: PointerEvent): void {
     const target = e.target as HTMLElement;
+    // 节点右下角宽度手柄：进入拖拽调宽（不进入选中/拖动改层级；拖动超过阈值才捕获指针，保住双击复位）
+    const resizeHandle = target.closest<HTMLElement>('.om-node-resize');
+    if (resizeHandle && e.button === 0) {
+      const el = resizeHandle.closest<HTMLElement>('.om-node');
+      const id = el?.dataset.id;
+      if (id) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.editingId && this.finishEdit) this.finishEdit(true);
+        // 只选中不 ensureVisible：否则贴近视口边缘的节点会被平移，双击手柄时第二次点击就落空了
+        if (!(this.selectedId === id && this.selectedIds.size === 1 && this.selectedIds.has(id))) {
+          this.applySelection(new Set([id]), id, { ensureVisible: false });
+        }
+        this.mapAreaEl.focus();
+        this.lastCommitToken = '';
+        this.mergeUndoId = null;
+        this.interaction = {
+          kind: 'resize',
+          id,
+          startX: e.clientX,
+          startWidth: el?.offsetWidth ?? 120,
+          moved: false,
+        };
+      }
+      return;
+    }
     // 点在编辑框内：交给输入框处理
     if (
       target.closest('.om-node-input') ||
@@ -3307,6 +3352,19 @@ export class MindFileView extends FileView {
       this.applyTransform();
     } else if (it.kind === 'marquee') {
       this.updateMarquee(e.clientX, e.clientY);
+    } else if (it.kind === 'resize') {
+      const dx = e.clientX - it.startX;
+      if (!it.moved) {
+        if (Math.abs(dx) < 3) return;
+        it.moved = true;
+        try {
+          this.mapAreaEl.setPointerCapture(e.pointerId);
+        } catch {
+          /* 指针可能已失效 */
+        }
+      }
+      const next = setNodeWidth(this.doc, it.id, it.startWidth + dx / this.scale);
+      if (next !== this.doc) this.commit(next, { coalesce: `rs:${it.id}` });
     } else {
       const dx = e.clientX - it.startX;
       const dy = e.clientY - it.startY;
@@ -3371,6 +3429,11 @@ export class MindFileView extends FileView {
     if (it.kind === 'marquee') {
       this.removeMarquee();
       this.applySelection(this.selectedIds, this.selectedId);
+      return;
+    }
+    if (it.kind === 'resize') {
+      // 结束一次调宽：重置 coalesce，下一次拖拽单独算一步撤销
+      this.lastCommitToken = '';
       return;
     }
     if (it.kind === 'node') {

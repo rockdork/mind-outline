@@ -29,6 +29,9 @@ import {
   toggleDone,
   setDone,
   setNodeIcon,
+  setNodeWidth,
+  MIN_NODE_WIDTH,
+  MAX_NODE_WIDTH,
   toggleTextStyle,
   setHighlight,
   clearTextFormat,
@@ -710,4 +713,40 @@ test('样式模板：theme 解析 / 序列化往返 / 切换与清除，非法�
   assert.equal('theme' in JSON.parse(serializeMind(back)), false);
   const bad = parseMind(JSON.stringify({ root: { text: '根', children: [] }, theme: 'neon' })).doc;
   assert.equal(bad.theme, undefined);
+});
+
+test('节点宽度：设置 / 清除 / 夹取范围 / 序列化往返，非法值忽略', () => {
+  let doc = createDoc();
+  doc = addChild(doc, doc.root.id, '一个很长的节点文字，用来测试手动拉宽后不再疯狂换行').doc;
+  const id = doc.root.children[0].id;
+  assert.equal(doc.root.children[0].width, undefined);
+
+  const wide = setNodeWidth(doc, id, 420.4);
+  assert.equal(wide.root.children[0].width, 420);
+  assert.equal(doc.root.children[0].width, undefined, '原文档不被修改');
+  assert.equal(setNodeWidth(wide, id, 420), wide, '宽度没变时返回原引用');
+
+  // 超出范围夹到最小/最大
+  assert.equal(setNodeWidth(doc, id, 10).root.children[0].width, MIN_NODE_WIDTH);
+  assert.equal(setNodeWidth(doc, id, 9999).root.children[0].width, MAX_NODE_WIDTH);
+  assert.equal(setNodeWidth(doc, id, Number.NaN), doc, '非法数值忽略');
+
+  // 往返保存；越界值解析时夹取；非数字忽略
+  const round = parseMind(serializeMind(wide)).doc;
+  assert.equal(round.root.children[0].width, 420);
+  const raw = JSON.parse(serializeMind(wide));
+  raw.root.children[0].width = 5000;
+  assert.equal(parseMind(JSON.stringify(raw)).doc.root.children[0].width, MAX_NODE_WIDTH);
+  raw.root.children[0].width = '400';
+  assert.equal(parseMind(JSON.stringify(raw)).doc.root.children[0].width, undefined);
+
+  // 清除恢复自适应，不落盘多余字段
+  const reset = setNodeWidth(wide, id, null);
+  assert.equal('width' in reset.root.children[0], false);
+  assert.equal('width' in JSON.parse(serializeMind(reset)).root.children[0], false);
+
+  // 改文字 / 改样式保留宽度；重置不存在的节点或无宽度节点是空操作
+  assert.equal(updateText(wide, id, '改文字').root.children[0].width, 420);
+  assert.equal(setNodeWidth(doc, id, null), doc);
+  assert.equal(setNodeWidth(doc, 'nope', 300), doc);
 });

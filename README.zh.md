@@ -72,7 +72,7 @@ npm run dev              # watch 模式（开发时用）
 }
 ```
 
-- 每个节点：`id`（自动生成）、`text`、`icon`（可选前置 SVG 图标 id）、`bold` / `italic` / `underline`（可选文字样式）、`highlight`（可选高亮：yellow/green/blue/purple/pink）、`collapsed`（是否折叠）、`done`（划线）、`children`（子节点数组）。
+- 每个节点：`id`（自动生成）、`text`、`icon`（可选前置 SVG 图标 id）、`bold` / `italic` / `underline`（可选文字样式）、`highlight`（可选高亮：yellow/green/blue/purple/pink）、`width`（可选导图节点宽度，96–720px，缺省按内容自适应）、`collapsed`（是否折叠）、`done`（划线）、`children`（子节点数组）。
 - 文档可选字段：`layout`（`right` / `left` / `mindmap` / `org`，默认 `right`）、`edgeStyle`（`elbow` / `curve`，默认 `elbow`）。
 - 顺序即兄弟顺序；位置不入库，由层级算出。
 - 解析时自动修复：缺失/重复 id 重新生成，`children` 非法时归零，空文件按空白文档处理（首次编辑才落盘）。
@@ -100,6 +100,7 @@ npm run dev              # watch 模式（开发时用）
 | 多选节点 | Shift/Cmd/Ctrl + 单击切换单个；在空白处拖拽框选（按住 Shift 为追加框选）；Esc 清空 |
 | 批量操作 | 多选后 Delete 批量删除、空格批量折叠/展开、Cmd/Ctrl+] / [ 批量降级/升级 |
 | 编辑文字 | 双击，或选中后按 F2 / 直接打字；Enter 确认，Esc 取消；**改根节点文字会同步重命名 `.mind` 文件** |
+| 调整节点宽度 | 导图模式下悬浮或选中节点，拖动右下角小折角手柄横向拉宽/收窄（96–720px），松开即重排连线与子节点；双击手柄恢复按内容自适应；宽度存入 `.mind` 节点的 `width` 字段并随撤销/重做与重新打开保留，大纲与导图切换一致，导出与嵌入同步 |
 | 加子节点 | Tab、工具栏 ＋，或**选中节点右侧的圆形加号**（节点上下不再有虚点） |
 | 粘贴为子节点 | 选中节点但未在编辑时直接 `Cmd/Ctrl+V`，剪贴板每行文本变成一个新子节点（空行忽略）；编辑中仍是原生粘贴 |
 | 加兄弟 | Enter |

@@ -23,6 +23,8 @@ export interface MindNode {
   italic?: boolean;
   underline?: boolean;
   highlight?: HighlightColor;
+  /** 节点卡片宽度（可选，导图节点像素宽；缺省按内容自动收窄，最大 274px） */
+  width?: number;
   /** 节点备注（可选，纯文本，可多行）；导图上只显示一个小标记 */
   note?: string;
   /** 跳转链接（可选）：网址、笔记路径或 `x.mind#节点id`；导图上显示小链图标 */
@@ -49,6 +51,10 @@ export const SUMMARY_MARK = '⟦概要⟧';
 
 /** 备注最大长度（字符），超出部分截断 */
 export const MAX_NOTE_LENGTH = 20000;
+
+/** 导图节点可手动调整的宽度范围（像素，100% 缩放下的世界坐标） */
+export const MIN_NODE_WIDTH = 96;
+export const MAX_NODE_WIDTH = 720;
 
 export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'purple', 'pink'] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
@@ -124,6 +130,9 @@ function sanitizeNode(raw: unknown, seen: Set<string>): MindNode {
   if (obj.underline === true) node.underline = true;
   if (typeof obj.highlight === 'string' && HIGHLIGHT_SET.has(obj.highlight)) {
     node.highlight = obj.highlight as HighlightColor;
+  }
+  if (typeof obj.width === 'number' && Number.isFinite(obj.width)) {
+    node.width = clampNodeWidth(obj.width);
   }
   if (typeof obj.note === 'string') {
     const note = obj.note.replace(/\r\n?/g, '\n').trim().slice(0, MAX_NOTE_LENGTH);
@@ -491,6 +500,24 @@ export function expandToNode(doc: MindDoc, id: string): MindDoc {
 // ---------------------------------------------------------------------------
 // 变更（不可变）
 // ---------------------------------------------------------------------------
+
+function clampNodeWidth(width: number): number {
+  return Math.max(MIN_NODE_WIDTH, Math.min(MAX_NODE_WIDTH, Math.round(width)));
+}
+
+/** 设置或清除节点宽度（传 null 恢复按内容自适应）；超出范围时夹到 [MIN_NODE_WIDTH, MAX_NODE_WIDTH] */
+export function setNodeWidth(doc: MindDoc, id: string, width: number | null): MindDoc {
+  const node = findNode(doc.root, id);
+  if (!node) return doc;
+  const next = width == null || !Number.isFinite(width) ? null : clampNodeWidth(width);
+  if ((node.width ?? null) === next) return doc;
+  const out = cloneDoc(doc);
+  const target = findNode(out.root, id);
+  if (!target) return doc;
+  if (next == null) delete target.width;
+  else target.width = next;
+  return out;
+}
 
 export function updateText(doc: MindDoc, id: string, text: string): MindDoc {
   if (findNode(doc.root, id)?.text === text) return doc;

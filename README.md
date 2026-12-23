@@ -71,7 +71,7 @@ Install into a vault: copy `main.js`, `manifest.json`, `styles.css` into `<vault
 }
 ```
 
-- Node fields: `id` (generated), `text`, `icon` (optional leading SVG icon id), `bold` / `italic` / `underline` (optional text styles), `highlight` (optional: `yellow|green|blue|purple|pink`), `collapsed`, `done` (strikethrough), `children` (ordered array).
+- Node fields: `id` (generated), `text`, `icon` (optional leading SVG icon id), `bold` / `italic` / `underline` (optional text styles), `highlight` (optional: `yellow|green|blue|purple|pink`), `width` (optional map node width, 96–720px; auto-sized when omitted), `collapsed`, `done` (strikethrough), `children` (ordered array).
 - Document fields: optional `layout` (`right` / `left` / `mindmap` / `org`, default `right`) and `edgeStyle` (`elbow` / `curve`, default `elbow`).
 - Order is sibling order; positions are never stored.
 - The parser repairs missing/duplicate ids and invalid `children`; an empty file is treated as a blank doc (written only after first edit).
@@ -99,6 +99,7 @@ Command palette → search "Mind Outline":
 | Multi-select | Shift/Cmd/Ctrl + click to toggle; drag on empty canvas to marquee (Shift appends); Esc clears |
 | Batch actions | Delete removes selected; Space collapses/expands selected; Cmd/Ctrl+] / [ indents/outdents selected |
 | Edit text | Double-click, or F2 on selection, or just start typing; Enter confirms, Esc cancels; **renaming the root renames the `.mind` file too** |
+| Resize node width | In map view, hover or select a node and drag the small corner grip at its bottom-right to widen/narrow it (96–720px); layout, connectors and child nodes reflow on release; double-click the grip to reset to content width; stored in the node's optional `width` field, survives undo/redo and reopening, stays consistent across map/outline, and applies to export and embeds |
 | Add child | Tab, the dock ＋, or the **round + on the right of the selected node** |
 | Paste as children | With a node selected (not editing), `Cmd/Ctrl+V` turns each clipboard line into a child (blank lines skipped); while editing it's native paste |
 | Add sibling | Enter |
