@@ -160,6 +160,17 @@ export default class MindPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: 'toggle-focus',
+      name: t('聚焦 / 退出聚焦分支', 'Focus / unfocus branch'),
+      checkCallback: (checking) => {
+        const view = this.getActiveMind();
+        if (!view) return false;
+        if (!checking) view.publicToggleFocus();
+        return true;
+      },
+    });
+
+    this.addCommand({
       id: 'collapse-all',
       name: t('整理层级：全部折叠', 'Organize levels: Collapse all'),
       checkCallback: (checking) => {

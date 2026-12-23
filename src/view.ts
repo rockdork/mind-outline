@@ -275,7 +275,6 @@ export class MindFileView extends FileView {
   private moreMenuEl!: HTMLElement;
   private moreGridBtn!: HTMLButtonElement;
   private moreBtn!: HTMLButtonElement;
-  private focusBtn!: HTMLButtonElement;
   private renderedLang = '';
 
   /** 查找条：命中节点高亮、其余变暗；Enter / Shift+Enter 逐个跳转 */
@@ -665,19 +664,12 @@ export class MindFileView extends FileView {
     this.structureBtnEl.classList.add('om-structure-btn');
     this.structureBtnEl.setAttribute('aria-expanded', 'false');
 
-    // 右上胶囊：撤销 / 重做 / 聚焦 / 导出 / 更多（网格背景、整理层级、导入、设置中心）
+    // 右上胶囊：撤销 / 重做 / 导出 / 整理层级 / 更多（网格背景、导入、设置中心）
+    // 聚焦分支保留 F4、右键菜单与命令面板入口，不再占胶囊位置
     this.topbarEl = this.mainEl.createDiv({ cls: 'om-topbar' });
     this.undoBtn = mk('undo', t('撤销 (Cmd/Ctrl+Z)', 'Undo (Cmd/Ctrl+Z)'), () => this.undo(), this.topbarEl);
     this.redoBtn = mk('redo', t('重做 (Cmd/Ctrl+Shift+Z)', 'Redo (Cmd/Ctrl+Shift+Z)'), () => this.redo(), this.topbarEl);
     this.topbarEl.createDiv({ cls: 'om-sep' });
-    this.focusBtn = mk(
-      'crosshair',
-      t('聚焦分支 (F4)', 'Focus branch (F4)'),
-      () => this.toggleFocus(),
-      this.topbarEl,
-    );
-    this.focusBtn.classList.add('om-focus-btn');
-    this.focusBtn.setAttribute('aria-pressed', 'false');
 
     // 查找条：浮在画布顶部居中；命中节点高亮，其余变暗
     this.findEl = this.mainEl.createDiv({ cls: 'om-find', attr: { role: 'search' } });
@@ -1372,9 +1364,6 @@ export class MindFileView extends FileView {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
-    this.focusBtn.classList.toggle('is-active', !!this.focusId);
-    this.focusBtn.setAttribute('aria-pressed', this.focusId ? 'true' : 'false');
-    this.focusBtn.title = this.focusId ? t('退出聚焦 (F4)', 'Unfocus branch (F4)') : t('聚焦分支 (F4)', 'Focus branch (F4)');
     this.updateNodeDock();
     this.updateStructurePanel();
   }
@@ -4732,6 +4721,10 @@ export class MindFileView extends FileView {
 
   publicToggleMode(): void {
     this.toggleMode();
+  }
+
+  publicToggleFocus(): void {
+    this.toggleFocus();
   }
 
   publicExport(kind: 'png' | 'svg'): void {
