@@ -1737,6 +1737,25 @@ export class MindFileView extends FileView {
     this.notePopId = id;
     const head = pop.createDiv({ cls: 'om-note-head' });
     head.createSpan({ cls: 'om-note-title', text: t('备注', 'Note') });
+    const delBtn = head.createEl('button', {
+      cls: 'om-tbtn om-note-del',
+      attr: {
+        type: 'button',
+        'aria-label': t('删除备注', 'Delete note'),
+        title: t('删除备注', 'Delete note'),
+      },
+    });
+    delBtn.appendChild(icon('trash'));
+    delBtn.createSpan({ text: t('删除备注', 'Delete note') });
+    const syncDelBtn = (hasText: boolean): void => delBtn.toggleClass('is-hidden', !hasText);
+    delBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!this.notePopId) return;
+      const next = setNote(this.doc, this.notePopId, '');
+      if (next !== this.doc) this.commit(next, { coalesce: `note:${this.notePopId}` });
+      this.closeNoteEditor();
+    });
     const closeBtn = head.createEl('button', {
       cls: 'om-tbtn om-note-close',
       attr: { type: 'button', 'aria-label': t('关闭 (Esc)', 'Close (Esc)'), title: t('关闭 (Esc)', 'Close (Esc)') },
@@ -1751,8 +1770,10 @@ export class MindFileView extends FileView {
       attr: { placeholder: t('写点补充说明…', 'Add a note…'), spellcheck: 'false' },
     });
     area.value = findNode(this.doc.root, id)?.note ?? '';
+    syncDelBtn(area.value.length > 0);
     area.addEventListener('input', () => {
       if (!this.notePopId) return;
+      syncDelBtn(area.value.length > 0);
       const next = setNote(this.doc, this.notePopId, area.value);
       if (next !== this.doc) this.commit(next, { coalesce: `note:${this.notePopId}` });
     });

@@ -2340,6 +2340,28 @@ button.om-ol-note:hover {
   height: 22px;
 }
 
+.om-note-del {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: auto;
+  height: 22px;
+  margin-left: auto;
+  margin-right: 4px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--om-text-muted);
+}
+
+.om-note-del:hover {
+  color: var(--text-error, #e5534b);
+}
+
+.om-note-del.is-hidden {
+  display: none;
+}
+
 .om-root .om-note-pop textarea.om-note-area {
   width: 100%;
   min-height: 96px;
