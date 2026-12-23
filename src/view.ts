@@ -664,7 +664,7 @@ export class MindFileView extends FileView {
     this.structureBtnEl.classList.add('om-structure-btn');
     this.structureBtnEl.setAttribute('aria-expanded', 'false');
 
-    // 右上胶囊：撤销 / 重做 / 导出 / 整理层级 / 更多（网格背景、导入、设置中心）
+    // 右上胶囊：撤销 / 重做 / 导出 / 更多（网格背景、导入、设置中心）
     // 聚焦分支保留 F4、右键菜单与命令面板入口，不再占胶囊位置
     this.topbarEl = this.mainEl.createDiv({ cls: 'om-topbar' });
     this.undoBtn = mk('undo', t('撤销 (Cmd/Ctrl+Z)', 'Undo (Cmd/Ctrl+Z)'), () => this.undo(), this.topbarEl);
@@ -779,14 +779,20 @@ export class MindFileView extends FileView {
       },
     ]);
 
-    // 整理层级：从更多菜单独立出来，做成紧凑图标按钮 + 下拉菜单
-    mkMenu('gitBranch', t('整理层级', 'Organize levels'), [
-      { title: t('全部折叠', 'Collapse all'), icon: 'chevronDown', onClick: () => this.publicCollapseAll() },
-      { title: t('展开到第 1 层', 'Expand to level 1'), onClick: () => this.publicExpandToDepth(1) },
-      { title: t('展开到第 2 层', 'Expand to level 2'), onClick: () => this.publicExpandToDepth(2) },
-      { title: t('展开到第 3 层', 'Expand to level 3'), onClick: () => this.publicExpandToDepth(3) },
-      { title: t('全部展开', 'Expand all'), icon: 'chevronUp', separatorBefore: true, onClick: () => this.publicExpandAll() },
-    ]);
+    // 整理层级：放到左侧竖向胶囊（在结构按钮下方），一个图标 + 下拉菜单
+    this.toolbarEl.createDiv({ cls: 'om-sep' });
+    mkMenu(
+      'gitBranch',
+      t('整理层级', 'Organize levels'),
+      [
+        { title: t('全部折叠', 'Collapse all'), icon: 'chevronDown', onClick: () => this.publicCollapseAll() },
+        { title: t('展开到第 1 层', 'Expand to level 1'), onClick: () => this.publicExpandToDepth(1) },
+        { title: t('展开到第 2 层', 'Expand to level 2'), onClick: () => this.publicExpandToDepth(2) },
+        { title: t('展开到第 3 层', 'Expand to level 3'), onClick: () => this.publicExpandToDepth(3) },
+        { title: t('全部展开', 'Expand all'), icon: 'chevronUp', separatorBefore: true, onClick: () => this.publicExpandAll() },
+      ],
+      this.toolbarEl,
+    );
 
     // 更多：网格背景 / 导入 / 设置中心
     const moreWrap = this.topbarEl.createDiv({ cls: 'om-more-group' });
