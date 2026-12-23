@@ -729,7 +729,8 @@ test('节点宽度：设置 / 清除 / 夹取范围 / 序列化往返，非法�
   // 超出范围夹到最小/最大
   assert.equal(setNodeWidth(doc, id, 10).root.children[0].width, MIN_NODE_WIDTH);
   assert.equal(setNodeWidth(doc, id, 9999).root.children[0].width, MAX_NODE_WIDTH);
-  assert.equal(setNodeWidth(doc, id, Number.NaN), doc, '非法数值忽略');
+  assert.equal(setNodeWidth(doc, id, Number.NaN), doc, '非法数值忽略（无宽度节点）');
+  assert.equal(setNodeWidth(wide, id, Number.NaN), wide, '非法数值不会清掉已有宽度');
 
   // 往返保存；越界值解析时夹取；非数字忽略
   const round = parseMind(serializeMind(wide)).doc;

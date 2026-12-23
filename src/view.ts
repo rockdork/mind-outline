@@ -3177,6 +3177,8 @@ export class MindFileView extends FileView {
       if (id) {
         e.preventDefault();
         e.stopPropagation();
+        // 先量当前宽度：finishEdit 重绘会替换节点 DOM，脱挂后的 offsetWidth 为 0
+        const startWidth = el?.offsetWidth || 120;
         if (this.editingId && this.finishEdit) this.finishEdit(true);
         // 只选中不 ensureVisible：否则贴近视口边缘的节点会被平移，双击手柄时第二次点击就落空了
         if (!(this.selectedId === id && this.selectedIds.size === 1 && this.selectedIds.has(id))) {
@@ -3189,7 +3191,7 @@ export class MindFileView extends FileView {
           kind: 'resize',
           id,
           startX: e.clientX,
-          startWidth: el?.offsetWidth ?? 120,
+          startWidth,
           moved: false,
         };
       }

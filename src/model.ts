@@ -509,8 +509,8 @@ function clampNodeWidth(width: number): number {
 export function setNodeWidth(doc: MindDoc, id: string, width: number | null): MindDoc {
   const node = findNode(doc.root, id);
   if (!node) return doc;
-  const next = width == null || !Number.isFinite(width) ? null : clampNodeWidth(width);
-  if ((node.width ?? null) === next) return doc;
+  const next = width == null ? null : Number.isFinite(width) ? clampNodeWidth(width) : undefined;
+  if (next === undefined || (node.width ?? null) === next) return doc;
   const out = cloneDoc(doc);
   const target = findNode(out.root, id);
   if (!target) return doc;
