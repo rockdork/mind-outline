@@ -55,6 +55,10 @@ import {
   layoutTree,
   setDocLayout,
   setDocTheme,
+  parseIndentedOutline,
+  pasteIndentedOutline,
+  snapNodeWidth,
+  WIDTH_SNAP_THRESHOLD,
 } from '../src/model.ts';
 import type { MindDoc, MindNode } from '../src/model.ts';
 import { MAX_NOTE_LENGTH } from '../src/model.ts';
@@ -868,4 +872,127 @@ test('层级整理：全部折叠 / 展开到第 N 层 / 全部展开（根始�
   // 序列化往返保留批量折叠结果
   const round = parseMind(serializeMind(l1)).doc;
   assert.deepEqual(visibleTexts(round), ['根', 'A', 'B']);
+});
+
+test('粘贴多行文本：解析 Markdown 列表与缩进层级', () => {
+  const items = parseIndentedOutline(
+    [
+      '- 第一章',
+      '  - 第一节',
+      '    - 小节 A',
+      '    - 小节 B',
+      '  - 第二节',
+      '- 第二章',
+      '  1. 有序项',
+      '',
+      '     ',
+      '+ 第三章',
+      '  1) 括号序号',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    items.map((i) => [i.depth, i.text]),
+    [
+      [0, '第一章'],
+      [1, '第一节'],
+      [2, '小节 A'],
+      [2, '小节 B'],
+      [1, '第二节'],
+      [0, '第二章'],
+      [1, '有序项'],
+      [0, '第三章'],
+      [1, '括号序号'],
+    ],
+  );
+
+  // 没有缩进：全部保持第 0 层（平级）
+  assert.deepEqual(
+    parseIndentedOutline('a\nb\n\nc').map((i) => [i.depth, i.text]),
+    [
+      [0, 'a'],
+      [0, 'b'],
+      [0, 'c'],
+    ],
+  );
+
+  // 制表符缩进按层级展开
+  assert.deepEqual(
+    parseIndentedOutline('甲\n\t乙\n\t\t丙\n\t丁\n戊').map((i) => i.depth),
+    [0, 1, 2, 1, 0],
+  );
+
+  // 任务框转删除线；没有文字的列表标记行忽略
+  const tasks = parseIndentedOutline('- [ ] 待办\n- [x] 已完成\n- \n* 星号');
+  assert.deepEqual(
+    tasks.map((i) => [i.text, i.done]),
+    [
+      ['待办', false],
+      ['已完成', true],
+      ['星号', undefined],
+    ],
+  );
+});
+
+test('粘贴多行文本：按层级挂成子树（一次生成，父节点自动展开）', () => {
+  let doc = createDoc('根');
+  const a = addChild(doc, doc.root.id, 'A');
+  doc = a.doc;
+  doc = toggleCollapse(doc, a.nodeId);
+  const raw = ['一级 A', '  二级 A1', '    三级 A11', '  二级 A2', '一级 B'].join('\n');
+  const res = pasteIndentedOutline(doc, a.nodeId, raw);
+  assert.equal(res.ids.length, 5);
+  assert.notEqual(res.doc, doc);
+  assert.equal(doc.root.children[0].children.length, 0, '原文档不被修改');
+
+  const target = findNode(res.doc.root, a.nodeId)!;
+  assert.equal(target.collapsed, undefined, '粘贴子节点后父节点自动展开');
+  assert.deepEqual(
+    target.children.map((c) => c.text),
+    ['一级 A', '一级 B'],
+  );
+  const a1 = target.children[0];
+  assert.deepEqual(
+    a1.children.map((c) => c.text),
+    ['二级 A1', '二级 A2'],
+  );
+  assert.deepEqual(
+    a1.children[0].children.map((c) => c.text),
+    ['三级 A11'],
+  );
+  assert.equal(findNode(res.doc.root, res.lastId)!.text, '一级 B');
+  // 节点 id 唯一
+  assert.equal(new Set(res.ids).size, 5);
+
+  // 无缩进多行：保持平级，全部成为选中节点的直接子节点
+  const flat = pasteIndentedOutline(doc, a.nodeId, 'x\ny\nz');
+  assert.deepEqual(
+    findNode(flat.doc.root, a.nodeId)!.children.map((c) => [c.text, c.children.length]),
+    [
+      ['x', 0],
+      ['y', 0],
+      ['z', 0],
+    ],
+  );
+
+  // 空内容、不存在的父节点：空操作
+  assert.equal(pasteIndentedOutline(doc, a.nodeId, ' \n\n').doc, doc);
+  assert.equal(pasteIndentedOutline(doc, 'nope', 'x').ids.length, 0);
+
+  // 序列化往返保留层级
+  const round = parseMind(serializeMind(res.doc)).doc;
+  assert.equal(findNode(round.root, a.nodeId)!.children[0].children[0].children[0].text, '三级 A11');
+});
+
+test('调宽吸附：±6px 内吸附到最近的参考宽度', () => {
+  assert.equal(WIDTH_SNAP_THRESHOLD, 6);
+  assert.deepEqual(snapNodeWidth(200, [150, 300]), { width: 200, snappedTo: null });
+  assert.deepEqual(snapNodeWidth(196, [190, 300]), { width: 190, snappedTo: 190 }, '差值恰为 6 吸附');
+  assert.deepEqual(snapNodeWidth(197, [190, 300]), { width: 197, snappedTo: null }, '差值 7 不吸附');
+  assert.deepEqual(snapNodeWidth(100, [106, 97]), { width: 97, snappedTo: 97 }, '多个命中取最近');
+  assert.deepEqual(snapNodeWidth(100, [107], 8), { width: 107, snappedTo: 107 }, '自定义阈值');
+  // 参考宽度先夹到合法范围；非法值忽略
+  assert.deepEqual(snapNodeWidth(200, [Number.NaN, 0, -10, 202]), { width: 202, snappedTo: 202 });
+  assert.equal(snapNodeWidth(50, []).width, MIN_NODE_WIDTH);
+  assert.equal(snapNodeWidth(9999, []).width, MAX_NODE_WIDTH);
+  assert.deepEqual(snapNodeWidth(720, [718]), { width: 718, snappedTo: 718 });
 });

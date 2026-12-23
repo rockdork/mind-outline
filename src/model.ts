@@ -519,6 +519,40 @@ export function setNodeWidth(doc: MindDoc, id: string, width: number | null): Mi
   return out;
 }
 
+/** 拖动节点宽度手柄时，候选宽度与其他节点宽度差值不超过该像素即吸附对齐 */
+export const WIDTH_SNAP_THRESHOLD = 6;
+
+export interface WidthSnapResult {
+  /** 吸附后（或未命中参考线时原样）的宽度，已夹到 [MIN_NODE_WIDTH, MAX_NODE_WIDTH] */
+  width: number;
+  /** 命中的参考宽度（即吸附到的宽度）；未吸附为 null */
+  snappedTo: number | null;
+}
+
+/**
+ * 调宽吸附：候选宽度与任一参考宽度相差 ≤ threshold 时，吸附到差值最小的参考宽度。
+ * 参考宽度一般传入其他可见节点的实测宽度；非有限值或非正数忽略。
+ */
+export function snapNodeWidth(
+  candidate: number,
+  referenceWidths: Iterable<number>,
+  threshold = WIDTH_SNAP_THRESHOLD,
+): WidthSnapResult {
+  const width = clampNodeWidth(Number.isFinite(candidate) ? candidate : MIN_NODE_WIDTH);
+  let best: number | null = null;
+  let bestDiff = Infinity;
+  for (const raw of referenceWidths) {
+    if (!Number.isFinite(raw) || raw <= 0) continue;
+    const ref = clampNodeWidth(raw);
+    const diff = Math.abs(ref - width);
+    if (diff <= threshold && diff < bestDiff) {
+      best = ref;
+      bestDiff = diff;
+    }
+  }
+  return best === null ? { width, snappedTo: null } : { width: best, snappedTo: best };
+}
+
 export function updateText(doc: MindDoc, id: string, text: string): MindDoc {
   if (findNode(doc.root, id)?.text === text) return doc;
   const next = cloneDoc(doc);
@@ -762,6 +796,96 @@ export function addSiblingBefore(doc: MindDoc, siblingId: string, text = ''): Ad
   const node = createNode(text);
   target.children.splice(idx, 0, node);
   return { doc: next, nodeId: node.id };
+}
+
+export interface OutlineLine {
+  text: string;
+  depth: number;
+  done?: boolean;
+}
+
+/** Markdown 列表标记：`- ` / `* ` / `+ ` / `1. ` / `1) `，可跟任务框 `[ ]` / `[x]` */
+const OUTLINE_MARKER_RE = /^(?:[-*+]|\d+[.)])(?:\s+(?:\[([ xX])\]\s+)?|$)/;
+
+/** 读取行首缩进宽度：空格 1、制表符 4、全角空格 2 */
+function leadingIndent(line: string): { indent: number; rest: string } {
+  let indent = 0;
+  let i = 0;
+  for (; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === ' ') indent += 1;
+    else if (ch === '\t') indent += 4;
+    else if (ch === '\u3000') indent += 2;
+    else break;
+  }
+  return { indent, rest: line.slice(i) };
+}
+
+/**
+ * 解析粘贴的多行文本为带层级的条目（纯函数）：
+ * - 识别缩进（空格 / 制表符 / 全角空格）与 Markdown 列表标记（- * + 1. / 1)），剥离标记与空白；
+ * - 按缩进深浅栈式归层级：第 1 条为第 0 层，缩进变深进下一层、变浅回到对应祖先层；
+ * - 完全没有缩进时全部保持第 0 层（平级）；空行忽略；
+ * - 任务框 `[x]` 记 done，`[ ]` 记普通节点。
+ */
+export function parseIndentedOutline(raw: string): OutlineLine[] {
+  const entries: { indent: number; text: string; done?: boolean }[] = [];
+  for (const rawLine of raw.replace(/\r\n?/g, '\n').split('\n')) {
+    const { indent, rest } = leadingIndent(rawLine);
+    let content = rest.trim();
+    if (!content) continue;
+    let done: boolean | undefined;
+    const marker = content.match(OUTLINE_MARKER_RE);
+    if (marker) {
+      content = content.slice(marker[0].length).trim();
+      if (marker[1] !== undefined) done = marker[1].toLowerCase() === 'x';
+    }
+    if (!content) continue;
+    entries.push(done === undefined ? { indent, text: content } : { indent, text: content, done });
+  }
+  const levels: number[] = [];
+  const out: OutlineLine[] = [];
+  for (const entry of entries) {
+    while (levels.length > 0 && entry.indent < levels[levels.length - 1]) levels.pop();
+    if (levels.length === 0 || entry.indent > levels[levels.length - 1]) levels.push(entry.indent);
+    const item: OutlineLine = { text: entry.text, depth: levels.length - 1 };
+    if (entry.done !== undefined) item.done = entry.done;
+    out.push(item);
+  }
+  return out;
+}
+
+export interface PasteOutlineResult {
+  doc: MindDoc;
+  /** 新建的全部节点 id（按粘贴顺序） */
+  ids: string[];
+  /** 最后一个新建节点 id；没有可粘贴内容时为空串 */
+  lastId: string;
+}
+
+/**
+ * 把多行文本按缩进层级挂成 parentId 下的子树（一次克隆、一次提交）；
+ * 无缩进的文本按原有行为全部成为 parentId 的直接子节点。
+ */
+export function pasteIndentedOutline(doc: MindDoc, parentId: string, raw: string): PasteOutlineResult {
+  const items = parseIndentedOutline(raw);
+  if (items.length === 0 || !findNode(doc.root, parentId)) return { doc, ids: [], lastId: '' };
+  const next = cloneDoc(doc);
+  const target = findNode(next.root, parentId);
+  if (!target) return { doc, ids: [], lastId: '' };
+  delete target.collapsed; // 粘贴子节点时自动展开父节点
+  const stack: { depth: number; node: MindNode }[] = [];
+  const ids: string[] = [];
+  for (const item of items) {
+    while (stack.length > 0 && stack[stack.length - 1].depth >= item.depth) stack.pop();
+    const parent = stack.length > 0 ? stack[stack.length - 1].node : target;
+    const node = createNode(item.text);
+    if (item.done) node.done = true;
+    parent.children.push(node);
+    stack.push({ depth: item.depth, node });
+    ids.push(node.id);
+  }
+  return { doc: next, ids, lastId: ids[ids.length - 1] };
 }
 
 export interface RemoveResult {

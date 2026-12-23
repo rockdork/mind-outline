@@ -39,6 +39,7 @@ import {
   resolveDropPosition,
   outdentNode,
   parseMind,
+  pasteIndentedOutline,
   removeNode,
   removeNodes,
   searchNodes,
@@ -46,6 +47,7 @@ import {
   setCollapsed,
   setDocLayout,
   setDocTheme,
+  snapNodeWidth,
   THEME_KINDS,
   setDone,
   setHighlight,
@@ -256,12 +258,17 @@ export class MindFileView extends FileView {
   private dockHighlightBtns!: Record<HighlightColor, HTMLButtonElement>;
   private dockStrikeBtn!: HTMLButtonElement;
   private dockClearBtn!: HTMLButtonElement;
+  private dockEditBtn!: HTMLButtonElement;
   private dockIconBtn!: HTMLButtonElement;
   private dockAddChildBtn!: HTMLButtonElement;
   private dockAddSiblingBtn!: HTMLButtonElement;
+  private dockNoteBtn!: HTMLButtonElement;
   private dockMoreBtn!: HTMLButtonElement;
 
-  private modeBtn!: HTMLButtonElement;
+  private modeMapBtn!: HTMLButtonElement;
+  private modeOutlineBtn!: HTMLButtonElement;
+  /** 拖动调宽吸附对齐时显示的竖向参考线 */
+  private widthGuideEl: HTMLElement | null = null;
   private undoBtn!: HTMLButtonElement;
   private redoBtn!: HTMLButtonElement;
   private topbarEl!: HTMLElement;
@@ -370,7 +377,7 @@ export class MindFileView extends FileView {
 
   /**
    * 选中节点但没在编辑（焦点不在输入框/可编辑文本）时，粘贴剪贴板文本：
-   * 每行作为一个新子节点挂到选中节点下（空行忽略）。
+   * 按缩进 / 制表符 / Markdown 列表层级挂成子树，无缩进时每行作为一个新子节点（空行忽略）。
    */
   private onViewPaste(e: ClipboardEvent): void {
     if (this.editingId || !this.loadedOnce || this.loadError) return;
@@ -385,28 +392,14 @@ export class MindFileView extends FileView {
       this.selectedId && findNode(this.doc.root, this.selectedId)
         ? this.selectedId
         : this.doc.root.id;
-    const lines = raw
-      .replace(/\r\n?/g, '\n')
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-    if (lines.length === 0) return;
+    const res = pasteIndentedOutline(this.doc, parentId, raw);
+    if (res.ids.length === 0) return;
 
     e.preventDefault();
-    let next = this.doc;
-    const created: string[] = [];
-    for (const line of lines) {
-      const res = addChild(next, parentId, line);
-      if (!res.nodeId) break;
-      next = res.doc;
-      created.push(res.nodeId);
-    }
-    if (created.length === 0) return;
-    const lastId = created[created.length - 1];
-    this.commit(next);
-    this.setSelected(lastId);
+    this.commit(res.doc);
+    this.setSelected(res.lastId);
     if (this.mode === 'map') this.mapAreaEl.focus();
-    else this.focusOutlineNode(lastId);
+    else this.focusOutlineNode(res.lastId);
   }
 
   getViewType(): string {
@@ -648,8 +641,22 @@ export class MindFileView extends FileView {
       return b;
     };
 
-    // 左上胶囊：只放视图切换与结构/分支线
-    this.modeBtn = mk('list', t('切换 导图/大纲', 'Toggle map / outline'), () => this.toggleMode());
+    // 左上胶囊：视图切换（导图 / 大纲两个按钮并排常显，当前视图高亮）+ 结构/分支线
+    const viewSwitch = this.toolbarEl.createDiv({
+      cls: 'om-view-switch',
+      attr: { role: 'group', 'aria-label': t('视图切换', 'View switch') },
+    });
+    const mkModeBtn = (mode: Mode, label: string): HTMLButtonElement => {
+      const b = viewSwitch.createEl('button', {
+        cls: 'om-tbtn om-mode-btn',
+        text: label,
+        attr: { type: 'button', title: label, 'aria-label': label, 'aria-pressed': 'false' },
+      });
+      b.addEventListener('click', () => this.setMode(mode));
+      return b;
+    };
+    this.modeMapBtn = mkModeBtn('map', t('导图', 'Map'));
+    this.modeOutlineBtn = mkModeBtn('outline', t('大纲', 'Outline'));
     this.toolbarEl.createDiv({ cls: 'om-sep' });
     const structureWrap = this.toolbarEl.createDiv({ cls: 'om-structure-wrap' });
     this.structureBtnEl = mk(
@@ -1044,6 +1051,7 @@ export class MindFileView extends FileView {
       this.toggleStylePanel();
     });
     this.dockStrikeBtn = mkDock('checkCircle', t('划线 / 取消划线', 'Strikethrough / clear'), () => this.dockToggleStrike());
+    this.dockEditBtn = mkDock('pencil', t('编辑文字', 'Edit text'), () => this.dockEdit());
     this.dockAddChildBtn = mkDock('plus', t('添加子节点', 'Add child'), () => {
       if (this.selectedId) this.addChildAction();
     });
@@ -1051,6 +1059,9 @@ export class MindFileView extends FileView {
       if (this.selectedId) this.addSiblingAction();
     });
     this.dockIconBtn = mkDock('tag', t('设置图标', 'Set icon'), () => this.openIconPicker());
+    this.dockNoteBtn = mkDock('note', t('备注', 'Note'), () => {
+      if (this.selectedId) this.openNoteEditor(this.selectedId);
+    });
     this.dockMoreBtn = mkDock('moreHorizontal', t('更多操作', 'More actions'), (ev) => this.openDockMoreMenu(ev));
 
     // 文字样式二级浮层：B / I / U / 清除格式 + 5 色高亮
@@ -1348,9 +1359,14 @@ export class MindFileView extends FileView {
   private updateToolbar(): void {
     this.undoBtn.disabled = this.undoStack.length === 0;
     this.redoBtn.disabled = this.redoStack.length === 0;
-    this.modeBtn.setAttribute('aria-label', this.mode === 'map' ? t('切换到大纲', 'Switch to outline') : t('切换到导图', 'Switch to map'));
-    this.modeBtn.empty();
-    this.modeBtn.appendChild(icon(this.mode === 'map' ? 'list' : 'map'));
+    for (const [btn, mode] of [
+      [this.modeMapBtn, 'map'],
+      [this.modeOutlineBtn, 'outline'],
+    ] as const) {
+      const active = this.mode === mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
     this.focusBtn.classList.toggle('is-active', !!this.focusId);
     this.focusBtn.setAttribute('aria-pressed', this.focusId ? 'true' : 'false');
     this.focusBtn.title = this.focusId ? t('退出聚焦 (F4)', 'Unfocus branch (F4)') : t('聚焦分支 (F4)', 'Focus branch (F4)');
@@ -1477,9 +1493,12 @@ export class MindFileView extends FileView {
     this.dockClearBtn.disabled = !anyFormat;
     this.dockStyleToggleBtn.classList.toggle('has-format', anyFormat);
     this.dockStyleToggleBtn.disabled = !sel;
+    this.dockEditBtn.disabled = !sel || ids.length > 1;
+    this.dockStrikeBtn.disabled = !sel;
     this.dockIconBtn.disabled = !sel;
     this.dockAddChildBtn.disabled = !sel;
     this.dockAddSiblingBtn.disabled = !sel || isRoot;
+    this.dockNoteBtn.disabled = !sel || ids.length > 1;
     this.dockMoreBtn.disabled = !sel;
     this.branchScopeBtn.classList.toggle('is-active', this.branchScope);
     this.branchScopeBtn.setAttribute('aria-pressed', this.branchScope ? 'true' : 'false');
@@ -1537,7 +1556,7 @@ export class MindFileView extends FileView {
     this.dockStyleToggleBtn?.setAttribute('aria-pressed', 'false');
   }
 
-  /** 更多操作菜单：编辑文字 / 折叠 / 升降级 / 删除 */
+  /** 更多操作菜单（分组）：编辑 / 折叠展开 / 升降级 / 链接与复制分支 / 删除 */
   private openDockMoreMenu(ev: MouseEvent): void {
     const ids = this.selectionIds();
     if (ids.length === 0) return;
@@ -1554,13 +1573,15 @@ export class MindFileView extends FileView {
       ? parent.children.findIndex((c) => c.id === primary) > 0
       : false;
     const menu = new Menu();
-    menu.addItem((item) =>
-      item
-        .setTitle(t('编辑文字', 'Edit text'))
-        .setIcon('pencil')
-        .onClick(() => this.dockEdit()),
-    );
-    menu.addSeparator();
+    if (!multi) {
+      menu.addItem((item) =>
+        item
+          .setTitle(t('编辑文字', 'Edit text'))
+          .setIcon('pencil')
+          .onClick(() => this.dockEdit()),
+      );
+      menu.addSeparator();
+    }
     if (!multi && node.children.length > 0) {
       menu.addItem((item) =>
         item
@@ -1584,6 +1605,41 @@ export class MindFileView extends FileView {
         .setDisabled(multi ? !anyNonRoot : !grand)
         .onClick(() => this.dockRun(() => this.outdentAction())),
     );
+    if (!multi) {
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle(node.link ? t('编辑链接…', 'Edit link…') : t('添加链接…', 'Add link…'))
+          .setIcon('link')
+          .onClick(() => this.openLinkEditor(primary)),
+      );
+      if (node.link) {
+        menu.addItem((item) =>
+          item
+            .setTitle(t('清除链接', 'Remove link'))
+            .setIcon('link')
+            .onClick(() => this.dockRun(() => this.commit(setLink(this.doc, primary, null)))),
+        );
+      }
+      menu.addItem((item) =>
+        item
+          .setTitle(t('复制节点链接', 'Copy node link'))
+          .setIcon('link')
+          .onClick(() => {
+            this.copyNodeLink(primary);
+            this.restoreDockFocus();
+          }),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle(t('复制分支为 Markdown', 'Copy branch as Markdown'))
+          .setIcon('copy')
+          .onClick(() => {
+            this.copyBranchMarkdown(primary);
+            this.restoreDockFocus();
+          }),
+      );
+    }
     menu.addSeparator();
     menu.addItem((item) =>
       item
@@ -2258,10 +2314,17 @@ export class MindFileView extends FileView {
   }
 
   private toggleMode(): void {
+    this.setMode(this.mode === 'map' ? 'outline' : 'map');
+  }
+
+  /** 切到指定视图（导图 / 大纲按钮点击与命令面板共用），已经是该视图时不动 */
+  private setMode(next: Mode): void {
+    if (next === this.mode) return;
     // 编辑中切换视图：先提交/结束当前输入，避免丢字
     if (this.finishEdit) this.finishEdit(true);
     this.editingId = null;
-    this.mode = this.mode === 'map' ? 'outline' : 'map';
+    this.clearWidthGuide();
+    this.mode = next;
     this.persistModeNow();
     this.renderCurrent();
     if (this.mode === 'map') {
@@ -2310,6 +2373,7 @@ export class MindFileView extends FileView {
   // -------------------------------------------------------------------------
 
   private renderMap(): void {
+    this.clearWidthGuide();
     this.nodesLayerEl.empty();
     this.edgeSvgEl.empty();
     this.sizes.clear();
@@ -3346,6 +3410,44 @@ export class MindFileView extends FileView {
   // 交互：指针
   // -------------------------------------------------------------------------
 
+  /** 除被调宽节点外，其他可见节点的实测宽度（吸附对齐的参考宽度） */
+  private otherNodeWidths(excludeId: string): number[] {
+    const out: number[] = [];
+    if (!this.layout) return out;
+    for (const box of this.layout.boxes.values()) {
+      if (box.id !== excludeId) out.push(box.width);
+    }
+    return out;
+  }
+
+  /** 调宽吸附命中的参考宽度：在当前节点右边缘画竖向参考线（同列同宽节点一并覆盖），未吸附则清掉 */
+  private showWidthGuide(id: string, snappedTo: number | null): void {
+    this.clearWidthGuide();
+    if (snappedTo === null || this.mode !== 'map' || !this.layout) return;
+    const box = this.layout.boxes.get(id);
+    if (!box) return;
+    const sameCol = [...this.layout.boxes.values()].filter(
+      (b) =>
+        (b.id === id || Math.abs(b.width - snappedTo) <= 0.5) &&
+        Math.abs(b.x - box.x) <= 0.5,
+    );
+    const span = sameCol.length > 0 ? sameCol : [box];
+    const top = Math.min(...span.map((b) => b.y)) - 14;
+    const bottom = Math.max(...span.map((b) => b.y + b.height)) + 14;
+    const el = this.nodesLayerEl.createDiv({ cls: 'om-width-guide' });
+    el.setCssStyles({
+      left: `${Math.round((box.x + snappedTo) * 100) / 100}px`,
+      top: `${Math.round(top * 100) / 100}px`,
+      height: `${Math.round((bottom - top) * 100) / 100}px`,
+    });
+    this.widthGuideEl = el;
+  }
+
+  private clearWidthGuide(): void {
+    this.widthGuideEl?.remove();
+    this.widthGuideEl = null;
+  }
+
   private onPointerDown(e: PointerEvent): void {
     const target = e.target as HTMLElement;
     // 节点右下角宽度手柄：进入拖拽调宽（不进入选中/拖动改层级；拖动超过阈值才捕获指针，保住双击复位）
@@ -3544,8 +3646,11 @@ export class MindFileView extends FileView {
           /* 指针可能已失效 */
         }
       }
-      const next = setNodeWidth(this.doc, it.id, it.startWidth + dx / this.scale);
+      const raw = it.startWidth + dx / this.scale;
+      const snap = snapNodeWidth(raw, this.otherNodeWidths(it.id));
+      const next = setNodeWidth(this.doc, it.id, snap.width);
       if (next !== this.doc) this.commit(next, { coalesce: `rs:${it.id}` });
+      this.showWidthGuide(it.id, snap.snappedTo);
     } else {
       const dx = e.clientX - it.startX;
       const dy = e.clientY - it.startY;
@@ -3643,7 +3748,8 @@ export class MindFileView extends FileView {
       return;
     }
     if (it.kind === 'resize') {
-      // 结束一次调宽：重置 coalesce，下一次拖拽单独算一步撤销
+      // 结束一次调宽：清掉对齐参考线，重置 coalesce，下一次拖拽单独算一步撤销
+      this.clearWidthGuide();
       this.lastCommitToken = '';
       return;
     }
