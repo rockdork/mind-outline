@@ -271,7 +271,6 @@ export class MindFileView extends FileView {
   private widthGuideEl: HTMLElement | null = null;
   private undoBtn!: HTMLButtonElement;
   private redoBtn!: HTMLButtonElement;
-  private topbarEl!: HTMLElement;
   private moreMenuEl!: HTMLElement;
   private moreGridBtn!: HTMLButtonElement;
   private moreBtn!: HTMLButtonElement;
@@ -653,7 +652,6 @@ export class MindFileView extends FileView {
     };
     this.modeMapBtn = mkModeBtn('map', 'map', t('导图', 'Map'));
     this.modeOutlineBtn = mkModeBtn('outline', 'list', t('大纲', 'Outline'));
-    this.toolbarEl.createDiv({ cls: 'om-sep' });
     const structureWrap = this.toolbarEl.createDiv({ cls: 'om-structure-wrap' });
     this.structureBtnEl = mk(
       'layout',
@@ -664,12 +662,6 @@ export class MindFileView extends FileView {
     this.structureBtnEl.classList.add('om-structure-btn');
     this.structureBtnEl.setAttribute('aria-expanded', 'false');
 
-    // 右上胶囊：撤销 / 重做 / 导出 / 更多（网格背景、导入、设置中心）
-    // 聚焦分支保留 F4、右键菜单与命令面板入口，不再占胶囊位置
-    this.topbarEl = this.mainEl.createDiv({ cls: 'om-topbar' });
-    this.undoBtn = mk('undo', t('撤销 (Cmd/Ctrl+Z)', 'Undo (Cmd/Ctrl+Z)'), () => this.undo(), this.topbarEl);
-    this.redoBtn = mk('redo', t('重做 (Cmd/Ctrl+Shift+Z)', 'Redo (Cmd/Ctrl+Shift+Z)'), () => this.redo(), this.topbarEl);
-    this.topbarEl.createDiv({ cls: 'om-sep' });
 
     // 查找条：浮在画布顶部居中；命中节点高亮，其余变暗
     this.findEl = this.mainEl.createDiv({ cls: 'om-find', attr: { role: 'search' } });
@@ -718,7 +710,7 @@ export class MindFileView extends FileView {
       name: Parameters<typeof icon>[0],
       label: string,
       items: { title: string; onClick: () => void; icon?: string; separatorBefore?: boolean }[],
-      host: HTMLElement = this.topbarEl,
+      host: HTMLElement = this.toolbarEl,
     ): HTMLButtonElement => {
       const b = host.createEl('button', {
         cls: 'om-tbtn',
@@ -745,7 +737,7 @@ export class MindFileView extends FileView {
     };
 
     // 导出：图片 + 通用格式（独立按钮，不进三点菜单）
-    mkMenu('download', t('导出', 'Export'), [
+    const exportBtn = mkMenu('download', t('导出', 'Export'), [
       {
         title: t('导出为 PNG 图片', 'Export as PNG'),
         icon: 'image',
@@ -780,8 +772,7 @@ export class MindFileView extends FileView {
     ]);
 
     // 整理层级：放到左侧竖向胶囊（在结构按钮下方），一个图标 + 下拉菜单
-    this.toolbarEl.createDiv({ cls: 'om-sep' });
-    mkMenu(
+    const organizeBtn = mkMenu(
       'chevronsUpDown',
       t('整理层级', 'Organize levels'),
       [
@@ -794,8 +785,14 @@ export class MindFileView extends FileView {
       this.toolbarEl,
     );
 
+    // 撤销 / 重做
+    const undoBtn = mk('undo', t('撤销 (Cmd/Ctrl+Z)', 'Undo (Cmd/Ctrl+Z)'), () => this.undo(), this.toolbarEl);
+    const redoBtn = mk('redo', t('重做 (Cmd/Ctrl+Shift+Z)', 'Redo (Cmd/Ctrl+Shift+Z)'), () => this.redo(), this.toolbarEl);
+    this.undoBtn = undoBtn;
+    this.redoBtn = redoBtn;
+
     // 更多：网格背景 / 导入 / 设置中心
-    const moreWrap = this.topbarEl.createDiv({ cls: 'om-more-group' });
+    const moreWrap = this.toolbarEl.createDiv({ cls: 'om-more-group' });
     this.moreBtn = moreWrap.createEl('button', {
       cls: 'om-tbtn om-more-btn',
       attr: {
@@ -865,6 +862,23 @@ export class MindFileView extends FileView {
       if (this.moreMenuEl.isShown()) this.closeMoreMenu();
       else this.openMoreMenu();
     });
+
+    // 全部收进左上一条竖向胶囊：视图切换 | 结构、整理层级 | 撤销、重做 | 导出、更多
+    const mkSep = (): HTMLElement => this.toolbarEl.createDiv({ cls: 'om-sep' });
+    const railOrder: HTMLElement[] = [
+      viewSwitch,
+      mkSep(),
+      structureWrap,
+      organizeBtn,
+      mkSep(),
+      undoBtn,
+      redoBtn,
+      mkSep(),
+      exportBtn,
+      moreWrap,
+    ];
+    this.toolbarEl.empty();
+    for (const el of railOrder) this.toolbarEl.appendChild(el);
 
     this.bodyEl = this.mainEl.createDiv({ cls: 'om-body' });
 
