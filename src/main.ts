@@ -160,6 +160,72 @@ export default class MindPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: 'collapse-all',
+      name: t('整理层级：全部折叠', 'Organize levels: Collapse all'),
+      checkCallback: (checking) => {
+        const view = this.getActiveMind();
+        if (!view) return false;
+        if (!checking) view.publicCollapseAll();
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: 'expand-to-level-1',
+      name: t('整理层级：展开到第 1 层', 'Organize levels: Expand to level 1'),
+      checkCallback: (checking) => {
+        const view = this.getActiveMind();
+        if (!view) return false;
+        if (!checking) view.publicExpandToDepth(1);
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: 'expand-to-level-2',
+      name: t('整理层级：展开到第 2 层', 'Organize levels: Expand to level 2'),
+      checkCallback: (checking) => {
+        const view = this.getActiveMind();
+        if (!view) return false;
+        if (!checking) view.publicExpandToDepth(2);
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: 'expand-to-level-3',
+      name: t('整理层级：展开到第 3 层', 'Organize levels: Expand to level 3'),
+      checkCallback: (checking) => {
+        const view = this.getActiveMind();
+        if (!view) return false;
+        if (!checking) view.publicExpandToDepth(3);
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: 'expand-all',
+      name: t('整理层级：全部展开', 'Organize levels: Expand all'),
+      checkCallback: (checking) => {
+        const view = this.getActiveMind();
+        if (!view) return false;
+        if (!checking) view.publicExpandAll();
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: 'copy-branch-markdown',
+      name: t('复制所选分支为 Markdown', 'Copy selected branch as Markdown'),
+      checkCallback: (checking) => {
+        const view = this.getActiveMind();
+        if (!view) return false;
+        if (!checking) view.publicCopyBranch();
+        return true;
+      },
+    });
+
+    this.addCommand({
       id: 'export-png',
       name: t('导出为 PNG 图片', 'Export as PNG'),
       checkCallback: (checking) => {

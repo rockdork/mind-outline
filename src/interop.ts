@@ -3,7 +3,7 @@
 // 原则：`.mind` 是唯一权威源；外部格式只做一次性的导入 / 导出快照。
 // 目前支持：Markdown 大纲（双向）、OPML（双向）、FreeMind .mm（双向）、Mermaid mindmap（只导出）。
 
-import { MIND_FORMAT, MIND_VERSION, SUMMARY_MARK, createNode, effectiveSummaries, summaryRange } from './model.ts';
+import { MIND_FORMAT, MIND_VERSION, SUMMARY_MARK, createNode, effectiveSummaries, findNode, summaryRange } from './model.ts';
 import type { MindDoc, MindNode, NodeSummary } from './model.ts';
 
 export class InteropError extends Error {}
@@ -93,6 +93,16 @@ export function exportMarkdown(doc: MindDoc): string {
   walk(doc.root, 1);
 
   return `${lines.join('\n')}\n`;
+}
+
+/**
+ * 导出单个分支为 Markdown：以选中节点为 `# 根`、下级为缩进列表，
+ * 规则与整图导出完全一致（删除线、链接、备注、概要）。找不到节点返回 null。
+ */
+export function exportBranchMarkdown(doc: MindDoc, id: string): string | null {
+  const node = findNode(doc.root, id);
+  if (!node) return null;
+  return exportMarkdown({ ...doc, root: node });
 }
 
 interface MdItem {
