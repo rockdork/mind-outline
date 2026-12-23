@@ -19,14 +19,61 @@ export const PAD_X = 15;
 export const ROOT_PAD_X = 17;
 export const DEEP_PAD_X = 9;
 export const PAD_Y = 8;
-export const TEXT_MAX_WIDTH = 240;
+/** 自动宽度下节点文字折行前的最大宽度（宽窗口 420px；窄窗口按 40vw 收缩，见 autoTextMaxWidth） */
+export const TEXT_MAX_WIDTH = 420;
+/** 窄窗口下自动折行宽度仍保留的下限，避免窄窗口里文字被折得太碎 */
+export const TEXT_MAX_WIDTH_FLOOR = 280;
+/** 自动折行宽度占主窗口宽度的比例（40vw，clamp 在 FLOOR 与 TEXT_MAX_WIDTH 之间） */
+export const TEXT_MAX_WIDTH_VIEWPORT_RATIO = 0.4;
 export const NODE_RADIUS = 10;
 export const ROOT_RADIUS = 11;
+
+/** 自动宽度下节点文字的最大宽度：窗口宽时取 TEXT_MAX_WIDTH，窗口窄时按视口比例收缩，最低 TEXT_MAX_WIDTH_FLOOR */
+export function autoTextMaxWidth(viewportWidth: number): number {
+  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return TEXT_MAX_WIDTH;
+  const byViewport = Math.round(viewportWidth * TEXT_MAX_WIDTH_VIEWPORT_RATIO);
+  return Math.max(TEXT_MAX_WIDTH_FLOOR, Math.min(TEXT_MAX_WIDTH, byViewport));
+}
+
+/** 自动宽度上限的 CSS 表达式（随窗口宽度实时生效，与 autoTextMaxWidth 同一组常量）；reserve 为图标等占位，从文字可用宽度里扣除 */
+export function autoTextMaxWidthCss(reserve = 0): string {
+  const ratio = Math.round(TEXT_MAX_WIDTH_VIEWPORT_RATIO * 100);
+  const base = `clamp(${TEXT_MAX_WIDTH_FLOOR}px, ${ratio}vw, ${TEXT_MAX_WIDTH}px)`;
+  return reserve > 0 ? `calc(${base} - ${reserve}px)` : base;
+}
+
+/**
+ * 节点（编辑框）自动宽度：短文字贴合单行，超过最大文字宽度后按上限折行；
+ * chromeWidth 是文字以外的固定占位（水平内边距 + 边框 + 图标/标记预留），minWidth 对应空节点最小宽度。
+ */
+export function autoNodeBoxWidth(
+  textWidth: number,
+  chromeWidth: number,
+  minWidth: number,
+  maxTextWidth = TEXT_MAX_WIDTH,
+): number {
+  const maxWidth = maxTextWidth + chromeWidth;
+  const natural = textWidth + chromeWidth;
+  return Math.ceil(Math.max(minWidth, Math.min(maxWidth, natural)));
+}
+
+/** 编辑框宽度：手动固定宽度节点保持原宽；自适应节点随输入文字增长，到最大文字宽度为止 */
+export function editorBoxWidth(
+  textWidth: number,
+  chromeWidth: number,
+  fixedWidth: number | undefined,
+  minWidth: number,
+  maxTextWidth = TEXT_MAX_WIDTH,
+): number {
+  if (fixedWidth && fixedWidth > 0) return Math.round(fixedWidth);
+  return autoNodeBoxWidth(textWidth, chromeWidth, minWidth, maxTextWidth);
+}
 
 // 离屏 canvas，仅用于测量文字宽度（导出时按同样规则换行）
 let measureCtx: CanvasRenderingContext2D | null = null;
 function ctx(): CanvasRenderingContext2D | null {
   if (measureCtx) return measureCtx;
+  if (typeof createEl !== 'function') return null; // Node 单测环境没有 DOM，退回按字数估算
   const canvas = createEl('canvas');
   measureCtx = canvas.getContext('2d');
   return measureCtx;
@@ -155,7 +202,8 @@ export function createNodeEl(p: NodeElParams): HTMLElement {
     node.setCssStyles({ width: `${p.width}px`, maxWidth: 'none' });
     span.setCssStyles({ maxWidth: 'none' });
   } else {
-    span.setCssStyles({ maxWidth: `${TEXT_MAX_WIDTH - reserve}px` });
+    // 自动宽度：单行贴合内容，超过上限（随视口 clamp）才折行
+    span.setCssStyles({ maxWidth: autoTextMaxWidthCss(reserve) });
   }
   body.appendChild(span);
   if (p.link) {

@@ -56,6 +56,7 @@ import {
   setSummaryText,
   summaryRange,
   MAX_LINK_LENGTH,
+  MIN_NODE_WIDTH,
   MAX_SUMMARY_LENGTH,
   generateId,
   toggleTextStyle,
@@ -65,11 +66,16 @@ import {
   updateText,
 } from './model';
 import {
+  autoTextMaxWidth,
   buildEdgePaths,
   buildExportSvg,
   createNodeEl,
   downloadBlob,
+  editorBoxWidth,
   measureExpandedLayout,
+  measureTextWidth,
+  NOTE_GAP,
+  NOTE_SIZE,
   summaryBracketPath,
   summaryGeometries,
   SUMMARY_ARM,
@@ -81,7 +87,7 @@ import type { Rect } from './render';
 import type { SummaryGeometry } from './render';
 import { MIND_ICON_ID, icon } from './icons';
 import { IconPickerModal } from './iconPicker';
-import { createNodeIconElement } from './nodeIconData';
+import { NODE_ICON_GAP, NODE_ICON_SIZE, createNodeIconElement } from './nodeIconData';
 import { joinVaultPath, sanitizeFileName } from './modals';
 import { activeLanguage, t } from './i18n';
 
@@ -194,6 +200,7 @@ export class MindFileView extends FileView {
   /** 用户是否手动调过缩放（没动过则每次打开仍自动适配窗口） */
   private zoomTouched = false;
   private zoomSaveTimer: number | null = null;
+  private resizeTimer: number | null = null;
   private layout: LayoutResult | null = null;
   /** 折叠/展开后保持屏幕位置不动的锚点节点（被操作的那个节点） */
   private pendingAnchorId: string | null = null;
@@ -415,6 +422,7 @@ export class MindFileView extends FileView {
     this.persistZoomNow();
     this.persistModeNow();
     this.clearZoomSaveTimer();
+    this.clearResizeTimer();
     this.loadSeq += 1;
     if (this.saveTimer) {
       window.clearTimeout(this.saveTimer);
@@ -433,6 +441,7 @@ export class MindFileView extends FileView {
     this.persistZoomNow();
     this.persistModeNow();
     this.clearZoomSaveTimer();
+    this.clearResizeTimer();
     this.loadSeq += 1;
     this.clearRenameTimer();
     this.closeNoteEditor();
@@ -517,6 +526,7 @@ export class MindFileView extends FileView {
     this.ty = 0;
     this.zoomTouched = false;
     this.clearZoomSaveTimer();
+    this.clearResizeTimer();
     this.doc = createDoc();
     this.sizes.clear();
     this.layout = null;
@@ -1080,6 +1090,15 @@ export class MindFileView extends FileView {
   }
 
   private wireEvents(): void {
+    // 窗口变窄/变宽会改变自动折行宽度（40vw clamp），防抖后重新测量并排布连线
+    this.registerDomEvent(window, 'resize', () => {
+      if (this.resizeTimer !== null) window.clearTimeout(this.resizeTimer);
+      this.resizeTimer = window.setTimeout(() => {
+        this.resizeTimer = null;
+        if (this.mode !== 'map' || !this.loadedOnce || this.loadError || this.editingId) return;
+        this.renderMap();
+      }, 120);
+    });
     this.contentEl.addEventListener(
       'pointerdown',
       (e) => {
@@ -2535,6 +2554,13 @@ export class MindFileView extends FileView {
     }
   }
 
+  private clearResizeTimer(): void {
+    if (this.resizeTimer !== null) {
+      window.clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+    }
+  }
+
   /** 文件被重命名时迁移缩放记录 */
   private moveSavedZoom(oldPath: string, newPath: string): void {
     if (oldPath === newPath) return;
@@ -3066,19 +3092,80 @@ export class MindFileView extends FileView {
     if (!box || !node) return;
     // 防止重复挂载编辑框
     this.worldEl.querySelectorAll('.om-node-input').forEach((n) => n.remove());
-    const input = createEl('input', { cls: 'om-node-input' });
+    // 用多行 textarea 而不是单行 input：长内容在编辑中就能正常折行、随输入实时变宽变高，不被裁切
+    const input = createEl('textarea', { cls: 'om-node-input' });
     input.value = node.text;
-    input.setCssStyles({
+    input.rows = 1;
+    input.wrap = 'soft';
+    input.spellcheck = false;
+
+    // 与节点正文对齐排版（字号/字重/行高/内边距），图标与备注/链接按节点占位从内边距预留，
+    // 编辑框起点与节点等宽、文字起点一致，输入时再按文字宽度实时伸缩。
+    const nodeEl = this.nodesLayerEl.querySelector<HTMLElement>(`.om-node[data-id="${id}"]`);
+    const bodyEl = nodeEl?.querySelector<HTMLElement>('.om-node-body') ?? null;
+    const bodyStyle = bodyEl ? getComputedStyle(bodyEl) : null;
+    const px = (v: string | undefined): number => {
+      const n = parseFloat(v ?? '');
+      return Number.isFinite(n) ? n : 0;
+    };
+    // 图标 / 备注 / 链接在节点里实际占的横向空间（优先按已渲染 DOM 实测，拿不到时退回常量）
+    const gapX = bodyStyle ? px(bodyStyle.columnGap) : 6;
+    const iconEl = bodyEl?.querySelector<HTMLElement>('.om-node-icon') ?? null;
+    const markEls = bodyEl ? Array.from(bodyEl.querySelectorAll<HTMLElement>('.om-note, .om-link')) : [];
+    const iconReserve = iconEl
+      ? iconEl.offsetWidth + gapX
+      : node.icon
+        ? NODE_ICON_SIZE + NODE_ICON_GAP
+        : 0;
+    const markReserve = markEls.length
+      ? markEls.reduce((sum, el) => sum + el.offsetWidth + px(getComputedStyle(el).marginLeft) + gapX, 0)
+      : (node.note ? NOTE_SIZE + NOTE_GAP : 0) + (node.link ? NOTE_SIZE + NOTE_GAP : 0);
+    const basePadTop = bodyStyle ? px(bodyStyle.paddingTop) : 8;
+    const basePadBottom = bodyStyle ? px(bodyStyle.paddingBottom) : 8;
+    const basePadLeft = bodyStyle ? px(bodyStyle.paddingLeft) : 14;
+    const basePadRight = bodyStyle ? px(bodyStyle.paddingRight) : 14;
+    const padLeft = basePadLeft + iconReserve;
+    const padRight = basePadRight + markReserve;
+    // 编辑框左右边框各 1px（见 .om-node-input）
+    const EDITOR_BORDER_X = 2;
+    const chromeWidth = padLeft + padRight + EDITOR_BORDER_X;
+    const fixedWidth = node.width && node.width > 0 ? node.width : undefined;
+
+    const initialStyles: Record<string, string> = {
       left: `${box.x}px`,
       top: `${box.y}px`,
       width: `${Math.max(box.width, 80)}px`,
       height: `${box.height}px`,
-    });
+      padding: `${basePadTop}px ${padRight}px ${basePadBottom}px ${padLeft}px`,
+    };
+    if (bodyStyle) {
+      initialStyles.fontSize = bodyStyle.fontSize;
+      initialStyles.fontWeight = bodyStyle.fontWeight;
+      initialStyles.fontStyle = bodyStyle.fontStyle;
+      initialStyles.fontFamily = bodyStyle.fontFamily;
+      initialStyles.lineHeight = bodyStyle.lineHeight;
+    }
+    input.setCssStyles(initialStyles);
+
+    // 按当前输入文字计算编辑框尺寸：自适应节点随文字变宽，到折行上限后只增高；手动固定宽度节点只增高
+    const fit = (): void => {
+      const cs = getComputedStyle(input);
+      const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      let textWidth = 0;
+      for (const line of input.value.split('\n')) {
+        textWidth = Math.max(textWidth, measureTextWidth(line, font));
+      }
+      const maxTextWidth = fixedWidth ?? Math.max(MIN_NODE_WIDTH, autoTextMaxWidth(window.innerWidth) - iconReserve);
+      const width = editorBoxWidth(textWidth, chromeWidth, fixedWidth, MIN_NODE_WIDTH, maxTextWidth);
+      input.setCssStyles({ width: `${width}px`, height: 'auto' });
+      input.setCssStyles({ height: `${Math.ceil(Math.max(box.height, input.scrollHeight + EDITOR_BORDER_X))}px` });
+    };
 
     let done = false;
     const cleanup = (): void => {
       input.removeEventListener('keydown', onKey);
       input.removeEventListener('blur', onBlur);
+      input.removeEventListener('input', fit);
     };
     const finish = (commitValue: boolean): void => {
       if (done) return;
@@ -3112,9 +3199,12 @@ export class MindFileView extends FileView {
     const onBlur = (): void => finish(true);
     input.addEventListener('keydown', onKey);
     input.addEventListener('blur', onBlur);
+    input.addEventListener('input', fit);
     this.finishEdit = finish;
 
     this.worldEl.appendChild(input);
+    // 入 DOM 后按实际字体与文字宽度定一次尺寸（向上取整，避免与节点取整误差导致一进入编辑就折行）
+    fit();
 
     const len = input.value.length;
     const pos = this.editCaret === null ? len : Math.max(0, Math.min(this.editCaret, len));

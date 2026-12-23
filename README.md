@@ -98,8 +98,8 @@ Command palette → search "Mind Outline":
 | Select node | Click |
 | Multi-select | Shift/Cmd/Ctrl + click to toggle; drag on empty canvas to marquee (Shift appends); Esc clears |
 | Batch actions | Delete removes selected; Space collapses/expands selected; Cmd/Ctrl+] / [ indents/outdents selected |
-| Edit text | Double-click, or F2 on selection, or just start typing; Enter confirms, Esc cancels; **renaming the root renames the `.mind` file too** |
-| Resize node width | In map view, hover or select a node and drag the small corner grip at its bottom-right to widen/narrow it (96–720px); layout, connectors and child nodes reflow on release; double-click the grip to reset to content width; stored in the node's optional `width` field, survives undo/redo and reopening, stays consistent across map/outline, and applies to export and embeds |
+| Edit text | Double-click, or F2 on selection, or just start typing; the inline box matches the node width and grows with what you type (wraps at 420px, or 40vw on narrow windows, never clipped); Enter confirms, Esc cancels; **renaming the root renames the `.mind` file too** |
+| Resize node width | Map nodes are content-sized by default and wrap only after 420px (or 40vw on narrow windows, min 280px); hover or select a node and drag the small corner grip at its bottom-right to override the width (96–720px) with live reflow, double-click the grip to reset to auto; stored in the node's optional `width` field, survives undo/redo and reopening, stays consistent across map/outline, and applies to export and embeds |
 | Add child | Tab, the dock ＋, or the **round + on the right of the selected node** |
 | Paste as children | With a node selected (not editing), `Cmd/Ctrl+V` turns each clipboard line into a child (blank lines skipped); while editing it's native paste |
 | Add sibling | Enter |
