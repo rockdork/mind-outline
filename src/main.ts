@@ -872,7 +872,7 @@ class MindSettingTab extends PluginSettingTab {
           {
             name: t('显示网格背景', 'Show grid background'),
             desc: t(
-              '画布点阵网格，与更多菜单同步。',
+              '画布点阵网格，与右上菜单同步。',
               'Dot grid on the canvas; synced with the top-right menu.',
             ),
             control: { type: 'toggle', key: 'gridBackground', defaultValue: true },

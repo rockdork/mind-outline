@@ -110,6 +110,38 @@
   gap: 2px;
 }
 
+/* ---------------- 右上悬浮胶囊：撤销 / 重做 / 导出 / 更多 ---------------- */
+
+.om-topbar {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 4px;
+  border-radius: 14px;
+  border: 1px solid var(--om-dock-border);
+  background: var(--om-dock-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: var(--om-dock-shadow);
+}
+
+.om-topbar .om-tbtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.om-topbar .om-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--om-border);
+}
+
 .om-more-group {
   position: relative;
   display: flex;
@@ -117,8 +149,8 @@
 
 .om-more-menu {
   position: absolute;
-  top: -6px;
-  left: calc(100% + 12px);
+  top: calc(100% + 8px);
+  right: -4px;
   z-index: 75;
   display: flex;
   flex-direction: column;
@@ -157,6 +189,7 @@
   color: var(--om-text);
   font-size: 12.5px;
   font-weight: 450;
+  justify-content: flex-start;
   text-align: left;
   cursor: pointer;
 }
