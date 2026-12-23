@@ -13,8 +13,8 @@ Each `.mind` file is one diagram. The outline and the mind map are **two views o
 - **Dual views**: toggle between mind map and outline on the same data; edits on either side reflect immediately on the other.
 - **Automatic rightward tree layout**: root on the left, each node's children sit just right of it; siblings share a column, cousins under different parents are not forced into one global column (so a wide node doesn't push a whole level); collapsing hides the subtree and re-flows.
 - **Full keyboard flow**: `Tab` add child, `Enter` add sibling, `Shift+Tab` outdent, `Cmd/Ctrl+]` indent, arrow keys navigate, `Space` collapse, `F2` rename, `Delete` remove, `Cmd/Ctrl+Z` undo.
-- **Unified export menu**: one Export button in the toolbar with a menu for images (PNG/SVG, theme-aware, always exports the whole expanded tree) and portable formats (Markdown outline, OPML, FreeMind `.mm`, Mermaid mindmap). `.mind` stays the single source of truth.
-- **Import**: available from the command palette (Markdown / OPML / FreeMind).
+- **Unified export entry**: the Export group inside the top-right More menu covers images (PNG/SVG, theme-aware, always exports the whole expanded tree) and portable formats (Markdown outline, OPML, FreeMind `.mm`, Mermaid mindmap). `.mind` stays the single source of truth.
+- **Import**: the Import group inside the top-right More menu (Markdown outline / OPML (Mubu / MindNode etc.) / FreeMind; creates a new `.mind` file); command palette entries remain; Settings at the bottom of the menu opens this plugin's settings page.
 - **Create**: the ribbon icon or the "新建思维导图" command creates `未命名.mind` immediately (no naming dialog); duplicates become `未命名 1`, `未命名 2`…, rename later with Obsidian's own file rename.
 - **Open**: click any `.mind` file in the file explorer, or use the command palette.
 
@@ -87,8 +87,8 @@ Command palette → search "Mind Outline":
 | FreeMind `.mm` | both | XML `<map><node TEXT>`; text tree only |
 | Mermaid `mindmap` | export only | `.mmd` renderable on GitHub/GitLab; bracket characters are replaced with full-width variants |
 
-- **Import**: pick a vault file of the matching type → a `.mind` with the same name is created next to it (duplicates get `-1`); the original file is untouched.
-- **Export**: exports the currently open `.mind` to your Downloads folder; the whole tree is always included (collapse is view state only).
+- **Import**: from the More menu or command palette, pick a vault file of the matching type → a `.mind` with the same name is created next to it (duplicates get `-1`); the original file is untouched.
+- **Export**: from the Export group in the More menu or command palette, exports the currently open `.mind` to your Downloads folder; the whole tree is always included (collapse is view state only).
 - `.mind` remains the single source of truth; import is a one-time conversion, no live sync.
 
 ## Interaction cheat sheet
@@ -129,7 +129,7 @@ Command palette → search "Mind Outline":
 | Fit view | Bottom-right "fit" button or command |
 | Structure, branch lines & style | Structure icon in the top-left floating capsule opens a panel to the right: layouts Right / Left / Mind map (split) / Org chart (down), branch styles Elbow / Curve, and four plain style presets (Paper / Ink / Sage / Slate; default follows the Obsidian theme) with very light shadows and gradient root; saved in the `.mind` and mirrored by export and embeds |
 | Top-left capsule | Floats at the top-left of the canvas: two view buttons (Map / Outline, always visible, active one highlighted) and structure/branch |
-| Top-right capsule | Floats at the top-right: undo, redo, export, more (show/hide grid background, import from Markdown / OPML / FreeMind); click outside or Esc to close |
+| Top-right capsule | Floats at the top-right: undo, redo, focus, more (show/hide grid background; tidy levels — collapse all / expand to levels 1–3 / expand all; export — PNG / SVG / Markdown outline / OPML / FreeMind / Mermaid; import — Markdown outline / OPML (Mubu / MindNode etc.) / FreeMind, creating a new `.mind` file; Settings opens this plugin's settings page); click outside or Esc to close |
 | Settings | See [Settings](#settings) |
 
 ## Settings

@@ -48,7 +48,7 @@ const IMPORT_EXTS: Record<ImportKind, string[]> = {
 
 const IMPORT_LABELS: Record<ImportKind, () => string> = {
   markdown: () => t('Markdown 大纲', 'Markdown outline'),
-  opml: () => 'OPML',
+  opml: () => t('OPML（幕布 / MindNode 等）', 'OPML (Mubu / MindNode etc.)'),
   freemind: () => t('FreeMind（.mm）', 'FreeMind (.mm)'),
 };
 
@@ -267,8 +267,8 @@ export default class MindPlugin extends Plugin {
     }
 
     const importCommands: { id: string; name: string; kind: ImportKind }[] = [
-      { id: 'import-markdown', name: t('从 Markdown 大纲导入为 .mind', 'Import Markdown outline to .mind'), kind: 'markdown' },
-      { id: 'import-opml', name: t('从 OPML 导入为 .mind', 'Import OPML to .mind'), kind: 'opml' },
+      { id: 'import-markdown', name: t('从 Markdown 大纲（.md）导入为 .mind', 'Import Markdown outline (.md) to .mind'), kind: 'markdown' },
+      { id: 'import-opml', name: t('从 OPML（幕布 / MindNode 等）导入为 .mind', 'Import OPML (Mubu / MindNode etc.) to .mind'), kind: 'opml' },
       { id: 'import-freemind', name: t('从 FreeMind（.mm）导入为 .mind', 'Import FreeMind (.mm) to .mind'), kind: 'freemind' },
     ];
     for (const c of importCommands) {

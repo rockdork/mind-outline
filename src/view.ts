@@ -668,7 +668,7 @@ export class MindFileView extends FileView {
     this.structureBtnEl.classList.add('om-structure-btn');
     this.structureBtnEl.setAttribute('aria-expanded', 'false');
 
-    // 右上胶囊：撤销 / 重做 / 导出 / 更多（网格背景、导入）
+    // 右上胶囊：撤销 / 重做 / 聚焦 / 更多（网格背景、整理层级、导出、导入、设置中心）
     this.topbarEl = this.mainEl.createDiv({ cls: 'om-topbar' });
     this.undoBtn = mk('undo', t('撤销 (Cmd/Ctrl+Z)', 'Undo (Cmd/Ctrl+Z)'), () => this.undo(), this.topbarEl);
     this.redoBtn = mk('redo', t('重做 (Cmd/Ctrl+Shift+Z)', 'Redo (Cmd/Ctrl+Shift+Z)'), () => this.redo(), this.topbarEl);
@@ -725,72 +725,7 @@ export class MindFileView extends FileView {
     });
     this.findEl.querySelector('.om-find-btn:last-child')!.appendChild(icon('x'));
 
-    const mkMenu = (
-      name: Parameters<typeof icon>[0],
-      label: string,
-      items: { title: string; onClick: () => void; icon?: string; separatorBefore?: boolean }[],
-      host: HTMLElement = this.topbarEl,
-    ): HTMLButtonElement => {
-      const b = host.createEl('button', {
-        cls: 'om-tbtn',
-        attr: { type: 'button', 'aria-label': label, title: label },
-      });
-      b.appendChild(icon(name));
-      b.addEventListener('click', (evt) => {
-        evt.preventDefault();
-        evt.stopPropagation();
-        const menu = new Menu();
-        for (const it of items) {
-          if (it.separatorBefore) menu.addSeparator();
-          menu.addItem((item) => {
-            item.setTitle(it.title).onClick(() => {
-              it.onClick();
-            });
-            if (it.icon) item.setIcon(it.icon);
-            return item;
-          });
-        }
-        menu.showAtMouseEvent(evt);
-      });
-      return b;
-    };
-
-    // 导出：图片 + 通用格式
-    mkMenu('download', t('导出', 'Export'), [
-      {
-        title: t('导出为 PNG 图片', 'Export as PNG'),
-        icon: 'image',
-        onClick: () => void this.exportImage('png'),
-      },
-      {
-        title: t('导出为 SVG 图片', 'Export as SVG'),
-        icon: 'download',
-        onClick: () => void this.exportImage('svg'),
-      },
-      {
-        title: t('导出为 Markdown 大纲（.md）', 'Export as Markdown outline (.md)'),
-        icon: 'file-text',
-        separatorBefore: true,
-        onClick: () => void this.plugin.exportExternal('markdown'),
-      },
-      {
-        title: t('导出为 OPML（幕布 / MindNode 等）', 'Export as OPML (Mubu / MindNode etc.)'),
-        icon: 'file-text',
-        onClick: () => void this.plugin.exportExternal('opml'),
-      },
-      {
-        title: t('导出为 FreeMind（.mm）', 'Export as FreeMind (.mm)'),
-        icon: 'file-text',
-        onClick: () => void this.plugin.exportExternal('freemind'),
-      },
-      {
-        title: t('导出为 Mermaid mindmap（.mmd）', 'Export as Mermaid mindmap (.mmd)'),
-        icon: 'file-text',
-        onClick: () => void this.plugin.exportExternal('mermaid'),
-      },
-    ]);
-
-    // 更多：显示网格背景 + 导入
+    // 更多：网格背景 / 整理层级 / 导出 / 导入 / 设置中心
     const moreWrap = this.topbarEl.createDiv({ cls: 'om-more-group' });
     this.moreBtn = moreWrap.createEl('button', {
       cls: 'om-tbtn om-more-btn',
@@ -853,27 +788,51 @@ export class MindFileView extends FileView {
       });
     }
     this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
-    const importMd = mkMoreItem('fileText', t('从 Markdown 大纲导入', 'Import Markdown outline'));
-    importMd.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      this.closeMoreMenu();
-      this.plugin.pickImportFile('markdown');
-    });
-    const importOpml = mkMoreItem('fileText', 'OPML');
-    importOpml.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      this.closeMoreMenu();
-      this.plugin.pickImportFile('opml');
-    });
-    const importMm = mkMoreItem('fileText', t('从 FreeMind（.mm）导入', 'Import FreeMind (.mm)'));
-    importMm.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      this.closeMoreMenu();
-      this.plugin.pickImportFile('freemind');
-    });
+    const mkMoreHeading = (label: string): HTMLElement =>
+      this.moreMenuEl.createDiv({ cls: 'om-more-heading', text: label });
+    const mkMoreAction = (iconName: Parameters<typeof icon>[0] | null, label: string, run: () => void): void => {
+      const b = mkMoreItem(iconName, label);
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.closeMoreMenu();
+        run();
+      });
+    };
+
+    // 导出（图片 + 通用格式）
+    mkMoreHeading(t('导出', 'Export'));
+    mkMoreAction('image', t('导出为 PNG 图片', 'Export as PNG'), () => void this.exportImage('png'));
+    mkMoreAction('download', t('导出为 SVG 图片', 'Export as SVG'), () => void this.exportImage('svg'));
+    mkMoreAction('fileText', t('导出为 Markdown 大纲（.md）', 'Export as Markdown outline (.md)'), () =>
+      void this.plugin.exportExternal('markdown'),
+    );
+    mkMoreAction('fileText', t('导出为 OPML（幕布 / MindNode 等）', 'Export as OPML (Mubu / MindNode etc.)'), () =>
+      void this.plugin.exportExternal('opml'),
+    );
+    mkMoreAction('fileText', t('导出为 FreeMind（.mm）', 'Export as FreeMind (.mm)'), () =>
+      void this.plugin.exportExternal('freemind'),
+    );
+    mkMoreAction('fileText', t('导出为 Mermaid mindmap（.mmd）', 'Export as Mermaid mindmap (.mmd)'), () =>
+      void this.plugin.exportExternal('mermaid'),
+    );
+
+    // 导入：读取库内文件，在源文件同目录生成新的 .mind（不改当前图）
+    this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
+    mkMoreHeading(t('导入（生成新 .mind 文件）', 'Import (creates a new .mind file)'));
+    mkMoreAction('fileText', t('从 Markdown 大纲导入（.md）', 'Import Markdown outline (.md)'), () =>
+      this.plugin.pickImportFile('markdown'),
+    );
+    mkMoreAction('fileText', t('从 OPML 导入（幕布 / MindNode 等）', 'Import OPML (Mubu / MindNode etc.)'), () =>
+      this.plugin.pickImportFile('opml'),
+    );
+    mkMoreAction('fileText', t('从 FreeMind 导入（.mm）', 'Import FreeMind (.mm)'), () =>
+      this.plugin.pickImportFile('freemind'),
+    );
+
+    // 设置中心：打开 Obsidian 设置面板并定位到本插件页
+    this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
+    mkMoreAction('settings', t('设置中心', 'Settings'), () => this.openPluginSettings());
     this.moreBtn.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -1305,6 +1264,21 @@ export class MindFileView extends FileView {
         if (this.mergeUndoId && el.dataset.id === this.mergeUndoId) this.mergeUndoId = null;
       }
     });
+  }
+
+  /** 打开 Obsidian 设置面板并定位到本插件的设置页（设置中心） */
+  private openPluginSettings(): void {
+    const setting = (
+      this.app as unknown as {
+        setting?: { open: () => void; openTabById: (id: string) => void };
+      }
+    ).setting;
+    if (!setting) {
+      new Notice(t('无法打开设置面板', 'Unable to open settings'));
+      return;
+    }
+    setting.open();
+    setting.openTabById(this.plugin.manifest.id);
   }
 
   private openMoreMenu(): void {
