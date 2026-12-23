@@ -844,29 +844,73 @@ export function moveSibling(doc: MindDoc, id: string, delta: -1 | 1): MindDoc {
   return next;
 }
 
-/** 把 id 移动到 refId 之后，成为 refId 的下一个兄弟（拖动落点用） */
-export function moveAfterSibling(doc: MindDoc, id: string, refId: string): MindDoc {
+/**
+ * 把 id 移到 refId 的前/后，成为 refId 的同级兄弟（拖动排序与菜单上移/下移共用）。
+ * 原位移动（已经紧邻目标）直接返回原 doc，不产生多余撤销步。
+ */
+export function moveSiblingRelative(
+  doc: MindDoc,
+  id: string,
+  refId: string,
+  position: 'before' | 'after',
+): MindDoc {
   if (id === refId) return doc;
   if (doc.root.id === id) return doc;
   const node = findNode(doc.root, id);
   const ref = findNode(doc.root, refId);
   if (!node || !ref) return doc;
-  if (subtreeIds(node).has(refId)) return doc; // 不能挪到自己后代之后
-  if (!findParent(doc.root, refId)) return doc; // ref 是根则无兄弟
+  if (subtreeIds(node).has(refId)) return doc; // 不能挪到自己后代前/后
+  const oldParent = findParent(doc.root, id);
+  const refParent = findParent(doc.root, refId);
+  if (!oldParent || !refParent) return doc; // ref 是根则无兄弟
+
+  // 原位 no-op：同父且插入位置等于当前下标
+  if (oldParent.id === refParent.id) {
+    const oldIdx = oldParent.children.findIndex((c) => c.id === id);
+    const refIdx = refParent.children.findIndex((c) => c.id === refId);
+    const insertAt = refIdx + (position === 'after' ? 1 : 0) - (oldIdx < refIdx ? 1 : 0);
+    if (insertAt === oldIdx) return doc;
+  }
 
   const next = cloneDoc(doc);
   const moving = findNode(next.root, id);
-  const oldParent = findParent(next.root, id);
-  if (!moving || !oldParent) return doc;
-  oldParent.children = oldParent.children.filter((c) => c.id !== id);
+  const nOldParent = findParent(next.root, id);
+  if (!moving || !nOldParent) return doc;
+  nOldParent.children = nOldParent.children.filter((c) => c.id !== id);
 
   const nRefParent = findParent(next.root, refId);
-  const nRef = findNode(next.root, refId);
-  if (!nRef || !nRefParent) return doc;
+  if (!nRefParent) return doc;
   const idx = nRefParent.children.findIndex((c) => c.id === refId);
-  nRefParent.children.splice(idx + 1, 0, moving);
+  if (idx < 0) return doc;
+  nRefParent.children.splice(position === 'before' ? idx : idx + 1, 0, moving);
   delete nRefParent.collapsed;
   return next;
+}
+
+/** 把 id 移动到 refId 之前，成为 refId 的前一个兄弟（拖动落点用） */
+export function moveBeforeSibling(doc: MindDoc, id: string, refId: string): MindDoc {
+  return moveSiblingRelative(doc, id, refId, 'before');
+}
+
+/** 把 id 移动到 refId 之后，成为 refId 的下一个兄弟（拖动落点用） */
+export function moveAfterSibling(doc: MindDoc, id: string, refId: string): MindDoc {
+  return moveSiblingRelative(doc, id, refId, 'after');
+}
+
+/**
+ * 节点拖拽落点判定（屏幕像素，三区）：前缘带 → 插到目标之前，后缘带 → 插到目标之后，中间 → 成为目标子节点。
+ * 右/左/思维导图兄弟上下排，传入 y 与节点高度；组织结构图兄弟左右排，传入 x 与节点宽度。
+ * 边缘带取对应边长的 32%（夹在 5–16px，且不超过边长 1/3）；根节点没有兄弟，恒为 child。
+ */
+export type DropPosition = 'child' | 'before' | 'after';
+
+export function resolveDropPosition(offset: number, extent: number, isRoot = false): DropPosition {
+  if (isRoot) return 'child';
+  const h = Math.max(1, extent);
+  const band = Math.min(16, Math.max(5, h * 0.32), h / 3);
+  if (offset < band) return 'before';
+  if (offset > h - band) return 'after';
+  return 'child';
 }
 
 // ---------------------------------------------------------------------------

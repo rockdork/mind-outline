@@ -117,9 +117,9 @@ Command palette → search "Mind Outline":
 | Node link | Right-click → 添加链接… to set a URL, a note path, or `x.mind#nodeId`; the small link icon on the node jumps there (node links open the map and reveal the node); 复制节点链接 copies `path#nodeId`, and `obsidian://mind-outline?file=x.mind&node=nodeId` reveals a node directly |
 | Node dock | Compact pill at bottom-center when a node is selected/focused: A text style (B/I/U/clear + 5 highlight colors; dot when formatted), ✓ strike, ＋ add child, list＋ add sibling, tag icon, … more (edit/collapse/indent/outdent/delete); click outside or Esc closes the style popover |
 | Node icon | Cmd/Ctrl+E, toolbar tag icon, or right-click → 设置图标…; grouped color SVG icons (priority/tag/progress/flag/star/month) with search, batch, remove; stored as `icon` field, not emoji text |
-| Context menu | Right-click a map node or outline row: rename/add child/add sibling/set icon/strike/collapse/indent/outdent/delete; empty areas keep the native Obsidian menu |
+| Context menu | Right-click a map node or outline row: rename / add child / add sibling / move up one / move down one / set icon / strikethrough / collapse or expand / indent / outdent / delete; blank right-click keeps Obsidian’s default menu |
 | Delete | Delete / Backspace (root cannot be deleted) |
-| Drag to restructure | Drop on the right half of a target → becomes its child (highlight); left half → becomes its next sibling (insert line) |
+| Drag to restructure | Drop on a target using vertical zones: top edge → insert before target (top insertion line), bottom edge → insert after target (bottom insertion line), middle → become its child (highlight); in the org-chart layout the zones are horizontal (left/right edges → left/right insertion bars); the root only accepts children; dropping on blank space or inside the dragged subtree cancels; no-op drops create no extra undo step |
 | View mode memory | Each `.mind` remembers whether you left it in map or outline and reopens in that mode |
 | Pan / zoom | Wheel or two-finger scroll pans; middle-drag pans; Ctrl/Cmd + wheel (or pinch) zooms; **zoom pill at bottom-right** (− / % / + / fit); zoom level is remembered per file |
 | Undo / redo | Toolbar buttons or Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl/Cmd+Y; creating a node and typing right away merges into one undo step |

@@ -1252,22 +1252,87 @@ button.om-dock-swatch.om-sw-pink { background-color: #ffc9de; background-image: 
   box-shadow: 0 0 0 3px var(--om-accent-soft), var(--om-shadow-node-hover);
 }
 
-/* 作为兄弟插入：下方显示插入线（插入到目标之后） */
-.om-node.is-drop-sibling .om-node-body {
+/* 作为同级插到目标前/后：目标上缘或下缘显示插入线 + 起点圆点 */
+.om-node.is-drop-before .om-node-body,
+.om-node.is-drop-after .om-node-body {
   position: relative;
-  border-color: var(--om-accent);
 }
 
-.om-node.is-drop-sibling .om-node-body::after {
+.om-node.is-drop-before .om-node-body::after,
+.om-node.is-drop-after .om-node-body::after {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -9px;
+  left: -4px;
+  right: -4px;
   height: 3px;
   border-radius: 999px;
   background: var(--om-accent);
   box-shadow: 0 0 0 2px var(--om-accent-soft);
+  pointer-events: none;
+}
+
+.om-node.is-drop-before .om-node-body::after {
+  top: -9px;
+}
+
+.om-node.is-drop-after .om-node-body::after {
+  bottom: -9px;
+}
+
+.om-node.is-drop-before .om-node-body::before,
+.om-node.is-drop-after .om-node-body::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--om-accent);
+  box-shadow: 0 0 0 2px var(--om-accent-soft);
+  pointer-events: none;
+}
+
+.om-node.is-drop-before .om-node-body::before {
+  top: -11px;
+}
+
+.om-node.is-drop-after .om-node-body::before {
+  bottom: -11px;
+}
+
+/* 组织结构图（兄弟横向排列）：插入线改成目标左/右侧的竖线，圆点在竖线顶端 */
+.om-node.om-dir-down.is-drop-before .om-node-body::after,
+.om-node.om-dir-down.is-drop-after .om-node-body::after {
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  height: auto;
+}
+
+.om-node.om-dir-down.is-drop-before .om-node-body::after {
+  left: -9px;
+  right: auto;
+}
+
+.om-node.om-dir-down.is-drop-after .om-node-body::after {
+  right: -9px;
+  left: auto;
+}
+
+.om-node.om-dir-down.is-drop-before .om-node-body::before,
+.om-node.om-dir-down.is-drop-after .om-node-body::before {
+  top: -7px;
+  bottom: auto;
+}
+
+.om-node.om-dir-down.is-drop-before .om-node-body::before {
+  left: -11px;
+  right: auto;
+}
+
+.om-node.om-dir-down.is-drop-after .om-node-body::before {
+  right: -11px;
+  left: auto;
 }
 
 /* 收起 / 展开按钮（分叉点；悬浮才出现；收起时常显数量） */

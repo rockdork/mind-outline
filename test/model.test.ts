@@ -25,6 +25,9 @@ import {
   outdentNode,
   moveSibling,
   moveAfterSibling,
+  moveBeforeSibling,
+  moveSiblingRelative,
+  resolveDropPosition,
   updateText,
   toggleDone,
   setDone,
@@ -327,6 +330,64 @@ test('moveAfterSibling：同级重排/跨父移动/拒绝非法', () => {
   assert.equal(moveAfterSibling(doc, a, a1), doc);
   // 根不能移动
   assert.equal(moveAfterSibling(doc, doc.root.id, a), doc);
+});
+
+test('moveBeforeSibling：同级前插/跨父/原位 no-op/拒绝非法', () => {
+  const { doc, a, b, a1, a2 } = seed();
+  // 同父：B 移到 A 之前 → [B, A]
+  const reorder = moveBeforeSibling(doc, b, a);
+  assert.deepEqual(reorder.root.children.map((c) => c.id), [b, a]);
+  // 跨父：B 移到 A1 之前，成为 A 的第一个子节点
+  const cross = moveBeforeSibling(doc, b, a1);
+  assert.deepEqual(findNode(cross.root, a)!.children.map((c) => c.id), [b, a1, a2]);
+  assert.equal(findParent(cross.root, b)?.id, a);
+  // 原位：A 已在 B 之前，再移到 B 之前不产生新 doc、不生成撤销步
+  assert.equal(moveBeforeSibling(doc, a, b), doc);
+  // 原位：A2 已在 A1 之后，再移到 A1 之后也不产生新 doc
+  assert.equal(moveAfterSibling(doc, a2, a1), doc);
+  // 目标在自己的子树内：不能把 A 挪到 A1 之前
+  // 不能挪到自己后代之前
+  assert.equal(moveBeforeSibling(doc, a, a2), doc);
+  // 根不能移动，也不能作为兄弟参照
+  assert.equal(moveBeforeSibling(doc, doc.root.id, a), doc);
+  assert.equal(moveBeforeSibling(doc, a, doc.root.id), doc);
+  assert.equal(moveBeforeSibling(doc, a, a), doc);
+});
+
+test('moveSiblingRelative：移动进折叠父节点时自动展开', () => {
+  const { doc, a, b } = seed();
+  const folded = toggleCollapse(doc, a);
+  // a 折叠后，把 b 插到 a1 之前 → a 的 collapsed 被清掉
+  const a1 = findNode(doc.root, a)!.children[0].id;
+  const next = moveSiblingRelative(folded, b, a1, 'before');
+  assert.equal(findNode(next.root, a)!.collapsed, undefined);
+});
+
+test('resolveDropPosition：上缘前插/中间变子节点/下缘后插，根节点恒为子节点', () => {
+  // 普通单行节点约 33px 高：边缘带约 10.56px
+  assert.equal(resolveDropPosition(2, 33), 'before');
+  assert.equal(resolveDropPosition(10, 33), 'before');
+  assert.equal(resolveDropPosition(11, 33), 'child');
+  assert.equal(resolveDropPosition(22, 33), 'child');
+  assert.equal(resolveDropPosition(23, 33), 'after');
+  assert.equal(resolveDropPosition(31, 33), 'after');
+  // 多行高节点（100px）：边缘带封顶 16px，中间大片都是子节点区
+  assert.equal(resolveDropPosition(15, 100), 'before');
+  assert.equal(resolveDropPosition(16, 100), 'child');
+  assert.equal(resolveDropPosition(50, 100), 'child');
+  assert.equal(resolveDropPosition(84, 100), 'child');
+  assert.equal(resolveDropPosition(85, 100), 'after');
+  // 缩得很小的节点（12px）：边缘带压到高度 1/3，仍保留中间区
+  assert.equal(resolveDropPosition(1, 12), 'before');
+  assert.equal(resolveDropPosition(6, 12), 'child');
+  assert.equal(resolveDropPosition(11, 12), 'after');
+  // 根节点没有兄弟：任何高度都只作为子节点落点
+  assert.equal(resolveDropPosition(0, 40, true), 'child');
+  assert.equal(resolveDropPosition(39, 40, true), 'child');
+  // 组织结构图横向：传入 x 偏移与节点宽度（宽 100px，边缘带 16px）
+  assert.equal(resolveDropPosition(5, 100), 'before');
+  assert.equal(resolveDropPosition(50, 100), 'child');
+  assert.equal(resolveDropPosition(95, 100), 'after');
 });
 
 test('toggleCollapse 与 flattenVisible 隐藏子树', () => {

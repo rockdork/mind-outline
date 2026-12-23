@@ -3,6 +3,7 @@ import type MindPlugin from './main';
 import type {
   EdgeStyle,
   HighlightColor,
+  DropPosition,
   LayoutKind,
   LayoutResult,
   MindDoc,
@@ -29,8 +30,10 @@ import {
   indentNode,
   layoutTree,
   moveAfterSibling,
+  moveBeforeSibling,
   moveNode,
   moveSibling,
+  resolveDropPosition,
   outdentNode,
   parseMind,
   removeNode,
@@ -212,7 +215,7 @@ export class MindFileView extends FileView {
   private lastDownX = 0;
   private lastDownY = 0;
   private dropTargetId: string | null = null;
-  private dropTargetMode: 'child' | 'sibling' | null = null;
+  private dropTargetMode: DropPosition | null = null;
   /** 根节点改名后同步重命名 .mind 文件（防抖 + 串行，避免连续输入时反复改名） */
   private renameTimer: number | null = null;
   private renameChain: Promise<void> = Promise.resolve();
@@ -3473,26 +3476,54 @@ export class MindFileView extends FileView {
         );
         el?.addClass('is-dragging');
       }
-      if (it.moved) this.updateDropTarget(e.clientX, e.clientY);
+      if (it.moved) this.updateDropTarget(it.id, e.clientX, e.clientY);
     }
   }
 
-  private updateDropTarget(clientX: number, clientY: number): void {
+  /**
+   * 统一计算拖动落点（拖动过程与松手共用，保证高亮与结果一致）：
+   * 指针落在目标上缘带 → 插到目标之前；下缘带 → 插到目标之后；中间 → 成为目标子节点。
+   * 根节点无兄弟只接受成为子节点；拖到自己或自己的子树内无效。
+   */
+  private resolveDropAt(
+    dragId: string,
+    clientX: number,
+    clientY: number,
+  ): { targetId: string; mode: DropPosition } | null {
+    if (dragId === this.doc.root.id) return null;
+    const moving = findNode(this.doc.root, dragId);
+    if (!moving) return null;
+    const subtree = subtreeIds(moving);
     const hit = document.elementFromPoint(clientX, clientY);
-    const el = hit ? (hit.closest<HTMLElement>('.om-node')) : null;
-    const id = el?.dataset.id ?? null;
-    let mode: 'child' | 'sibling' | null = null;
-    if (id && el) {
-      const rect = el.getBoundingClientRect();
-      mode = clientX > rect.left + rect.width * 0.55 ? 'child' : 'sibling';
-    }
+    const el = hit ? hit.closest<HTMLElement>('.om-node') : null;
+    const targetId = el?.dataset.id;
+    if (!el || !targetId) return null;
+    if (targetId === dragId || subtree.has(targetId)) return null;
+    const rect = el.getBoundingClientRect();
+    // 组织结构图兄弟左右排（看 x）；其余结构兄弟上下排（看 y）
+    const horizontal = (this.doc.layout ?? 'right') === 'org';
+    const mode = resolveDropPosition(
+      horizontal ? clientX - rect.left : clientY - rect.top,
+      horizontal ? rect.width : rect.height,
+      targetId === this.doc.root.id,
+    );
+    return { targetId, mode };
+  }
+
+  private updateDropTarget(dragId: string, clientX: number, clientY: number): void {
+    const drop = this.resolveDropAt(dragId, clientX, clientY);
+    const id = drop?.targetId ?? null;
+    const mode = drop?.mode ?? null;
     if (id === this.dropTargetId && mode === this.dropTargetMode) return;
     this.clearDropTarget();
-    if (id && el && mode) {
+    if (id && mode) {
+      const el = this.nodesLayerEl.querySelector<HTMLElement>(
+        `.om-node[data-id="${id}"]`,
+      );
+      if (!el) return;
       this.dropTargetId = id;
       this.dropTargetMode = mode;
-      el.addClass('is-drop-target');
-      el.addClass(mode === 'child' ? 'is-drop-child' : 'is-drop-sibling');
+      el.addClass(mode === 'child' ? 'is-drop-child' : `is-drop-${mode}`);
     }
   }
 
@@ -3501,9 +3532,9 @@ export class MindFileView extends FileView {
     const el = this.nodesLayerEl.querySelector<HTMLElement>(
       `.om-node[data-id="${this.dropTargetId}"]`,
     );
-    el?.removeClass('is-drop-target');
     el?.removeClass('is-drop-child');
-    el?.removeClass('is-drop-sibling');
+    el?.removeClass('is-drop-before');
+    el?.removeClass('is-drop-after');
     this.dropTargetId = null;
     this.dropTargetMode = null;
   }
@@ -3516,6 +3547,8 @@ export class MindFileView extends FileView {
     } catch {
       /* 指针可能已释放 */
     }
+    // 必须在清掉 .is-dragging / 插入线之前算落点：被拖节点仍 pointer-events:none，能命中原目标
+    const drop = it?.kind === 'node' && it.moved ? this.resolveDropAt(it.id, e.clientX, e.clientY) : null;
     this.clearDropTarget();
     if (!it) return;
     if (it.kind === 'marquee') {
@@ -3533,7 +3566,7 @@ export class MindFileView extends FileView {
         `.om-node[data-id="${it.id}"]`,
       );
       el?.removeClass('is-dragging');
-      if (it.moved) this.performDrop(it.id, e.clientX, e.clientY);
+      if (it.moved) this.performDrop(it.id, drop);
     }
   }
 
@@ -3614,6 +3647,30 @@ export class MindFileView extends FileView {
           .onClick(() => {
             this.setSelected(id);
             this.addSiblingAction();
+          }),
+      );
+      const sibParent = findParent(this.doc.root, id);
+      const sibIdx = sibParent ? sibParent.children.findIndex((c) => c.id === id) : -1;
+      menu.addItem((item) =>
+        item
+          .setTitle(t('上移一位', 'Move up'))
+          .setIcon('arrow-up')
+          .setDisabled(isRoot || sibIdx <= 0)
+          .onClick(() => {
+            this.setSelected(id);
+            this.moveSiblingAction(-1);
+          }),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle(t('下移一位', 'Move down'))
+          .setIcon('arrow-down')
+          .setDisabled(
+            isRoot || !sibParent || sibIdx < 0 || sibIdx >= sibParent.children.length - 1,
+          )
+          .onClick(() => {
+            this.setSelected(id);
+            this.moveSiblingAction(1);
           }),
       );
       menu.addSeparator();
@@ -3735,36 +3792,26 @@ export class MindFileView extends FileView {
     this.commit(next);
   }
 
-  private performDrop(dragId: string, clientX: number, clientY: number): void {
-    const hit = document.elementFromPoint(clientX, clientY);
-    const targetEl = hit ? (hit.closest<HTMLElement>('.om-node')) : null;
-    if (!targetEl?.dataset.id) {
+  private performDrop(
+    dragId: string,
+    drop: { targetId: string; mode: DropPosition } | null,
+  ): void {
+    if (!drop) {
       this.renderMap();
       return;
     }
-    const targetId = targetEl.dataset.id;
-    if (targetId === dragId) {
-      this.renderMap();
-      return;
-    }
-    const rect = targetEl.getBoundingClientRect();
-    const asChild = clientX > rect.left + rect.width * 0.55;
-    if (asChild) {
-      const next = moveNode(this.doc, dragId, targetId, Number.MAX_SAFE_INTEGER);
-      if (next !== this.doc) {
-        this.commit(next);
-        this.setSelected(dragId);
-      } else {
-        this.renderMap();
-      }
+    const { targetId, mode } = drop;
+    const next =
+      mode === 'child'
+        ? moveNode(this.doc, dragId, targetId, Number.MAX_SAFE_INTEGER)
+        : mode === 'before'
+          ? moveBeforeSibling(this.doc, dragId, targetId)
+          : moveAfterSibling(this.doc, dragId, targetId);
+    if (next !== this.doc) {
+      this.commit(next);
+      this.setSelected(dragId);
     } else {
-      const next = moveAfterSibling(this.doc, dragId, targetId);
-      if (next !== this.doc) {
-        this.commit(next);
-        this.setSelected(dragId);
-      } else {
-        this.renderMap();
-      }
+      this.renderMap();
     }
   }
 
