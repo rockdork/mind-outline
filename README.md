@@ -117,12 +117,14 @@ Command palette → search "Mind Outline":
 | Node link | Right-click → 添加链接… to set a URL, a note path, or `x.mind#nodeId`; the small link icon on the node jumps there (node links open the map and reveal the node); 复制节点链接 copies `path#nodeId`, and `obsidian://mind-outline?file=x.mind&node=nodeId` reveals a node directly |
 | Node dock | Compact pill at bottom-center when a node is selected/focused: A text style (B/I/U/clear + 5 highlight colors; dot when formatted), ✓ strike, ＋ add child, list＋ add sibling, tag icon, … more (edit/collapse/indent/outdent/delete); click outside or Esc closes the style popover |
 | Node icon | Cmd/Ctrl+E, toolbar tag icon, or right-click → 设置图标…; grouped color SVG icons (priority/tag/progress/flag/star/month) with search, batch, remove; stored as `icon` field, not emoji text |
-| Context menu | Right-click a map node or outline row: rename/add child/add sibling/set icon/strike/collapse/indent/outdent/delete; empty areas keep the native Obsidian menu |
+| Context menu | Right-click a map node or outline row: rename/add child/add sibling/set icon/strike/collapse/indent/outdent/copy branch as Markdown/export branch as Markdown/delete; empty areas keep the native Obsidian menu |
+| Copy / export branch | Right-click a node → 复制分支为 Markdown (or command palette: Copy selected branch as Markdown): the node becomes `# root` plus an indented list using the same rules as full export (strikethrough / links / notes / summaries); paste into a note as structured text or import it back into `.mind`; 导出分支为 Markdown 文件… downloads a `.md` file |
+| Tidy levels | Right pill 更多 menu or command palette: collapse all, expand to level 1 / 2 / 3, expand all; works in both map and outline, root always stays visible |
 | Delete | Delete / Backspace (root cannot be deleted) |
 | Drag to restructure | Drop on the right half of a target → becomes its child (highlight); left half → becomes its next sibling (insert line) |
 | View mode memory | Each `.mind` remembers whether you left it in map or outline and reopens in that mode |
 | Pan / zoom | Wheel or two-finger scroll pans; middle-drag pans; Ctrl/Cmd + wheel (or pinch) zooms; **zoom pill at bottom-right** (− / % / + / fit); zoom level is remembered per file |
-| Undo / redo | Toolbar buttons or Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl/Cmd+Y; creating a node and typing right away merges into one undo step |
+| Undo / redo | Toolbar buttons or Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl/Cmd+Y; creating a node and typing right away merges into one undo step; undo/redo history is persisted per file in the plugin cache directory, so reopening the file or restarting Obsidian keeps the last several steps (discarded if the file was changed externally while closed) |
 | Outline view | Tab/Shift+Tab indent/outdent, Enter adds sibling (root falls back to child), arrow keys move between rows; collapsed rows show a haloed dot (click to expand); the caret triangle left of the dot shows only on row hover/focus; clickable bullet opens the node menu; indent guide lines align with ancestor dots; right-click shares the map menu; F2 selects the row text, Ctrl/⌘+A selects all visible outline text across rows, F3 strikes, Ctrl/⌘+E sets icon, Alt+↑↓ moves sibling |
 | Fit view | Bottom-right "fit" button or command |
 | Structure, branch lines & style | Structure icon in the top-left floating capsule opens a panel to the right: layouts Right / Left / Mind map (split) / Org chart (down), branch styles Elbow / Curve, and four plain style presets (Paper / Ink / Sage / Slate; default follows the Obsidian theme) with very light shadows and gradient root; saved in the `.mind` and mirrored by export and embeds |
@@ -146,10 +148,11 @@ Command palette → search "Mind Outline":
 - `.mind` files and settings stay in your local vault. The plugin has no telemetry, accounts, uploads, or remote sync.
 - External links open only when you click **GitHub repository** or **Feedback**; they use `noopener,noreferrer`.
 - Import reads only the file you choose; export writes the files you choose or your Downloads folder through Obsidian/the system.
+- Undo history cache lives in the vault config directory under `plugins/mind-outline/undo-cache/`; it holds at most 20 snapshots per file (≤512KB), never touches `.mind`, is removed when history is empty, and is not involved in sync.
 
 ## Known limitations
 
-- Undo stack is in-memory per session; reopening the file clears it.
+- Undo history keeps at most 20 steps per stack and 512KB per file on disk; if the file changed while closed the old history is safely discarded, and history never crosses files.
 - No free-form positioning / manual drag placement (by design, Mubu model).
 - No cross-file references, formulas, collaboration, comments, or multi-map merging.
 - PNG export uses 2× density; very large maps may use significant memory.
