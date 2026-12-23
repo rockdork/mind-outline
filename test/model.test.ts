@@ -378,6 +378,13 @@ test('resolveDropPosition：上缘前插/中间变子节点/下缘后插，根�
   assert.equal(resolveDropPosition(22, 33), 'child');
   assert.equal(resolveDropPosition(23, 33), 'after');
   assert.equal(resolveDropPosition(31, 33), 'after');
+  // 末级节点：前后插入带为 40%，中间 20% 仍可落成子节点
+  assert.equal(resolveDropPosition(5, 33, false, true), 'before');
+  assert.equal(resolveDropPosition(13, 33, false, true), 'before');
+  assert.equal(resolveDropPosition(14, 33, false, true), 'child');
+  assert.equal(resolveDropPosition(19, 33, false, true), 'child');
+  assert.equal(resolveDropPosition(20, 33, false, true), 'after');
+  assert.equal(resolveDropPosition(30, 33, false, true), 'after');
   // 多行高节点（100px）：边缘带封顶 16px，中间大片都是子节点区
   assert.equal(resolveDropPosition(15, 100), 'before');
   assert.equal(resolveDropPosition(16, 100), 'child');

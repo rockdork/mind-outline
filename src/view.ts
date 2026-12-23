@@ -3706,20 +3706,66 @@ export class MindFileView extends FileView {
     const moving = findNode(this.doc.root, dragId);
     if (!moving) return null;
     const subtree = subtreeIds(moving);
+    // 组织结构图兄弟左右排（看 x）；其余结构兄弟上下排（看 y）
+    const horizontal = (this.doc.layout ?? 'right') === 'org';
     const hit = document.elementFromPoint(clientX, clientY);
     const el = hit ? hit.closest<HTMLElement>('.om-node') : null;
     const targetId = el?.dataset.id;
-    if (!el || !targetId) return null;
+    if (!el || !targetId) return this.resolveDropGap(subtree, clientX, clientY, horizontal);
     if (targetId === dragId || subtree.has(targetId)) return null;
     const rect = el.getBoundingClientRect();
-    // 组织结构图兄弟左右排（看 x）；其余结构兄弟上下排（看 y）
-    const horizontal = (this.doc.layout ?? 'right') === 'org';
+    const targetNode = findNode(this.doc.root, targetId);
     const mode = resolveDropPosition(
       horizontal ? clientX - rect.left : clientY - rect.top,
       horizontal ? rect.width : rect.height,
       targetId === this.doc.root.id,
+      (targetNode?.children.length ?? 0) === 0,
     );
     return { targetId, mode };
+  }
+
+  /**
+   * 空白缝隙兜底：指针没落在节点上时，找同一列（或同一行）最近节点的间隙，
+   * 落在它下方/右方 → 插到它后面，上方/左方 → 插到它前面。
+   * 解决末级节点下方空白处无法「拖到它后面」的问题。
+   */
+  private resolveDropGap(
+    subtree: Set<string>,
+    clientX: number,
+    clientY: number,
+    horizontal: boolean,
+  ): { targetId: string; mode: DropPosition } | null {
+    let best: { targetId: string; mode: DropPosition; gap: number } | null = null;
+    const maxGap = 28;
+    for (const n of Array.from(this.nodesLayerEl.querySelectorAll<HTMLElement>('.om-node'))) {
+      const id = n.dataset.id;
+      if (!id || id === this.doc.root.id || subtree.has(id)) continue;
+      const r = n.getBoundingClientRect();
+      let gap: number;
+      let mode: DropPosition;
+      if (horizontal) {
+        if (clientY < r.top - 4 || clientY > r.bottom + 4) continue;
+        if (clientX > r.right) {
+          gap = clientX - r.right;
+          mode = 'after';
+        } else if (clientX < r.left) {
+          gap = r.left - clientX;
+          mode = 'before';
+        } else continue;
+      } else {
+        if (clientX < r.left - 8 || clientX > r.right + 8) continue;
+        if (clientY > r.bottom) {
+          gap = clientY - r.bottom;
+          mode = 'after';
+        } else if (clientY < r.top) {
+          gap = r.top - clientY;
+          mode = 'before';
+        } else continue;
+      }
+      if (gap > maxGap) continue;
+      if (!best || gap < best.gap) best = { targetId: id, mode, gap };
+    }
+    return best ? { targetId: best.targetId, mode: best.mode } : null;
   }
 
   private updateDropTarget(dragId: string, clientX: number, clientY: number): void {

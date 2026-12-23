@@ -1074,9 +1074,21 @@ export function moveAfterSibling(doc: MindDoc, id: string, refId: string): MindD
  */
 export type DropPosition = 'child' | 'before' | 'after';
 
-export function resolveDropPosition(offset: number, extent: number, isRoot = false): DropPosition {
+export function resolveDropPosition(
+  offset: number,
+  extent: number,
+  isRoot = false,
+  isLeaf = false,
+): DropPosition {
   if (isRoot) return 'child';
   const h = Math.max(1, extent);
+  // 末级节点没有子节点：前后插入带放大到 40%，中间只留 20% 作为子节点落点
+  if (isLeaf) {
+    const band = h * 0.4;
+    if (offset < band) return 'before';
+    if (offset > h - band) return 'after';
+    return 'child';
+  }
   const band = Math.min(16, Math.max(5, h * 0.32), h / 3);
   if (offset < band) return 'before';
   if (offset > h - band) return 'after';
