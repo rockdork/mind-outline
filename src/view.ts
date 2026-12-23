@@ -782,7 +782,7 @@ export class MindFileView extends FileView {
     // 整理层级：放到左侧竖向胶囊（在结构按钮下方），一个图标 + 下拉菜单
     this.toolbarEl.createDiv({ cls: 'om-sep' });
     mkMenu(
-      'gitBranch',
+      'chevronsUpDown',
       t('整理层级', 'Organize levels'),
       [
         { title: t('全部折叠', 'Collapse all'), icon: 'chevronDown', onClick: () => this.publicCollapseAll() },
@@ -835,8 +835,6 @@ export class MindFileView extends FileView {
       this.toggleGridBackground();
     });
     this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
-    const mkMoreHeading = (label: string): HTMLElement =>
-      this.moreMenuEl.createDiv({ cls: 'om-more-heading', text: label });
     const mkMoreAction = (iconName: Parameters<typeof icon>[0] | null, label: string, run: () => void): void => {
       const b = mkMoreItem(iconName, label);
       b.addEventListener('click', (ev) => {
@@ -847,8 +845,7 @@ export class MindFileView extends FileView {
       });
     };
 
-    // 导入：读取库内文件，在源文件同目录生成新的 .mind（不改当前图）
-    mkMoreHeading(t('导入（生成新 .mind 文件）', 'Import (creates a new .mind file)'));
+    // 导入：读取库内文件，在源文件同目录生成新的 .mind（不改当前图）；菜单里只剩导入，不再单独加分组标题
     mkMoreAction('fileText', t('从 Markdown 大纲导入（.md）', 'Import Markdown outline (.md)'), () =>
       this.plugin.pickImportFile('markdown'),
     );

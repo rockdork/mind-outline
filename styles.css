@@ -209,17 +209,6 @@
   white-space: nowrap;
 }
 
-/* 更多菜单里的分组小标题：导出 / 导入 / 设置中心 */
-.om-more-heading {
-  padding: 5px 8px 1px;
-  color: var(--om-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  line-height: 1.3;
-  user-select: none;
-}
-
 .om-more-check {
   display: flex;
   align-items: center;

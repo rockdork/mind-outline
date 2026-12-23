@@ -14,7 +14,7 @@ Each `.mind` file is one diagram. The outline and the mind map are **two views o
 - **Automatic rightward tree layout**: root on the left, each node's children sit just right of it; siblings share a column, cousins under different parents are not forced into one global column (so a wide node doesn't push a whole level); collapsing hides the subtree and re-flows.
 - **Full keyboard flow**: `Tab` add child, `Enter` add sibling, `Shift+Tab` outdent, `Cmd/Ctrl+]` indent, arrow keys navigate, `Space` collapse, `F2` rename, `Delete` remove, `Cmd/Ctrl+Z` undo.
 - **Unified export menu**: one Export button in the toolbar with a menu for images (PNG/SVG, theme-aware, always exports the whole expanded tree) and portable formats (Markdown outline, OPML, FreeMind `.mm`, Mermaid mindmap). `.mind` stays the single source of truth.
-- **Import**: the Import group inside the top-right More menu (Markdown outline / OPML (Mubu / MindNode etc.) / FreeMind; creates a new `.mind` file); command palette entries remain; Settings at the bottom of the menu opens this plugin's settings page.
+- **Import**: the top-right More menu (Markdown outline / OPML (Mubu / MindNode etc.) / FreeMind; creates a new `.mind` file); command palette entries remain; Settings at the bottom of the menu opens this plugin's settings page.
 - **Create**: the ribbon icon or the "新建思维导图" command creates `未命名.mind` immediately (no naming dialog); duplicates become `未命名 1`, `未命名 2`…, rename later with Obsidian's own file rename.
 - **Open**: click any `.mind` file in the file explorer, or use the command palette.
 
