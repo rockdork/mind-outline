@@ -676,6 +676,52 @@ export function setCollapsed(doc: MindDoc, id: string, collapsed: boolean): Mind
   return next;
 }
 
+/**
+ * 按规则批量设置折叠态：rule 返回 true 收起 / false 展开 / null 保持不变。
+ * 只真有变化时才返回新文档，否则原样返回（commit 靠引用相等判断无操作）。
+ */
+function mapCollapsed(
+  doc: MindDoc,
+  rule: (node: MindNode, depth: number) => boolean | null,
+): MindDoc {
+  let changed = false;
+  const out = cloneDoc(doc);
+  const walk = (node: MindNode, depth: number): void => {
+    if (node.children.length > 0) {
+      const want = rule(node, depth);
+      if (want === true && node.collapsed !== true) {
+        node.collapsed = true;
+        changed = true;
+      } else if (want === false && node.collapsed) {
+        delete node.collapsed;
+        changed = true;
+      }
+    }
+    for (const c of node.children) walk(c, depth + 1);
+  };
+  walk(out.root, 0);
+  return changed ? out : doc;
+}
+
+/** 全部折叠：所有有子节点的节点收起（根节点始终可见） */
+export function collapseAll(doc: MindDoc): MindDoc {
+  return mapCollapsed(doc, () => true);
+}
+
+/** 全部展开：清掉所有折叠标记 */
+export function expandAll(doc: MindDoc): MindDoc {
+  return mapCollapsed(doc, () => false);
+}
+
+/**
+ * 展开到第 level 层（根为第 0 层）：只保留 0..level 层的节点可见，
+ * level 及更深的节点收起；level <= 0 等同全部折叠。
+ */
+export function expandToDepth(doc: MindDoc, level: number): MindDoc {
+  const n = Number.isFinite(level) ? Math.max(0, Math.floor(level)) : 0;
+  return mapCollapsed(doc, (_node, depth) => depth >= n);
+}
+
 export interface AddResult {
   doc: MindDoc;
   nodeId: string;

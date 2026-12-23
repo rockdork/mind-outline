@@ -36,6 +36,9 @@ import {
   setHighlight,
   clearTextFormat,
   toggleCollapse,
+  collapseAll,
+  expandAll,
+  expandToDepth,
   flattenVisible,
   flattenAll,
   subtreeIds,
@@ -750,4 +753,58 @@ test('节点宽度：设置 / 清除 / 夹取范围 / 序列化往返，非法�
   assert.equal(updateText(wide, id, '改文字').root.children[0].width, 420);
   assert.equal(setNodeWidth(doc, id, null), doc);
   assert.equal(setNodeWidth(doc, 'nope', 300), doc);
+});
+
+test('层级整理：全部折叠 / 展开到第 N 层 / 全部展开（根始终可见）', () => {
+  let doc = createDoc('根');
+  const a = addChild(doc, doc.root.id, 'A');
+  doc = a.doc;
+  const a1 = addChild(doc, a.nodeId, 'A1');
+  doc = a1.doc;
+  doc = addChild(doc, a1.nodeId, 'A11').doc;
+  const b = addSibling(doc, a.nodeId, 'B');
+  doc = b.doc;
+  doc = addChild(doc, b.nodeId, 'B1').doc;
+  // 先随意折叠一些节点
+  doc = toggleCollapse(doc, a1.nodeId);
+  doc = toggleCollapse(doc, b.nodeId);
+
+  const visibleTexts = (d: MindDoc): string[] => flattenVisible(d).map((f) => f.text);
+
+  // 全部折叠：只剩根可见；再折叠是空操作（同一引用）
+  const collapsed = collapseAll(doc);
+  assert.deepEqual(visibleTexts(collapsed), ['根']);
+  assert.equal(collapsed.root.collapsed, true);
+  assert.equal(collapsed.root.children[0].collapsed, true);
+  assert.equal(collapseAll(collapsed), collapsed);
+  // 原文档不被修改
+  assert.equal(doc.root.collapsed, undefined);
+
+  // 展开到第 1 层：根 + 一级子节点
+  const l1 = expandToDepth(collapsed, 1);
+  assert.deepEqual(visibleTexts(l1), ['根', 'A', 'B']);
+  assert.equal(expandToDepth(l1, 1), l1);
+  // 展开到第 2 层：多出二级
+  const l2 = expandToDepth(collapsed, 2);
+  assert.deepEqual(visibleTexts(l2), ['根', 'A', 'A1', 'B', 'B1']);
+  // 展开到第 3 层：三级也可见
+  const l3 = expandToDepth(collapsed, 3);
+  assert.deepEqual(visibleTexts(l3), ['根', 'A', 'A1', 'A11', 'B', 'B1']);
+  // 第 0 层 / 负数 = 只剩根
+  assert.deepEqual(visibleTexts(expandToDepth(l2, 0)), ['根']);
+  assert.deepEqual(visibleTexts(expandToDepth(l2, -3)), ['根']);
+  // 已展开的节点更深也不被误改
+  assert.equal(l3.root.children[0].children[0].children[0].collapsed, undefined);
+
+  // 全部展开：清掉所有折叠标记（含之前手动折叠的深层）
+  const expanded = expandAll(doc);
+  assert.deepEqual(visibleTexts(expanded), ['根', 'A', 'A1', 'A11', 'B', 'B1']);
+  assert.equal(expanded.root.children[0].children[0].children[0].collapsed, undefined);
+  assert.equal(expandAll(expanded), expanded);
+  // 折叠态不影响非折叠字段
+  assert.equal(expanded.root.children[0].text, 'A');
+
+  // 序列化往返保留批量折叠结果
+  const round = parseMind(serializeMind(l1)).doc;
+  assert.deepEqual(visibleTexts(round), ['根', 'A', 'B']);
 });

@@ -20,7 +20,10 @@ import {
   addSiblingBefore,
   ancestorIds,
   clearTextFormat,
+  collapseAll,
   createDoc,
+  expandAll,
+  expandToDepth,
   expandToNode,
   findNode,
   findParent,
@@ -83,6 +86,8 @@ import { MIND_ICON_ID, icon } from './icons';
 import { IconPickerModal } from './iconPicker';
 import { createNodeIconElement } from './nodeIconData';
 import { joinVaultPath, sanitizeFileName } from './modals';
+import { exportBranchMarkdown } from './interop';
+import { decodeUndoCache, encodeUndoCache, undoCacheKey } from './undoStore';
 import { activeLanguage, t } from './i18n';
 
 export const VIEW_TYPE_MIND = 'obsidian-mind-view';
@@ -176,6 +181,9 @@ export class MindFileView extends FileView {
   private lastCommitToken = '';
   /** 刚新建并进入编辑的节点：其首次文字提交不再单独入撤销栈（与建节点合并一步） */
   private mergeUndoId: string | null = null;
+  /** 撤销历史落盘：防抖句柄与串行写链（缓存写在插件目录下，不碰 .mind 本身） */
+  private historyTimer: number | null = null;
+  private historyChain: Promise<void> = Promise.resolve();
 
   private loadError: string | null = null;
   private loadedOnce = false;
@@ -412,6 +420,8 @@ export class MindFileView extends FileView {
     this.popFindScope();
     await this.settlePendingRename();
     await this.flushSave();
+    await this.persistUndoHistoryNow();
+    this.clearHistoryTimer();
     this.persistZoomNow();
     this.persistModeNow();
     this.clearZoomSaveTimer();
@@ -430,6 +440,8 @@ export class MindFileView extends FileView {
     if (this.finishEdit) this.finishEdit(true);
     await this.settlePendingRename();
     await this.flushSave();
+    await this.persistUndoHistoryNow();
+    this.clearHistoryTimer();
     this.persistZoomNow();
     this.persistModeNow();
     this.clearZoomSaveTimer();
@@ -499,6 +511,7 @@ export class MindFileView extends FileView {
     this.lastDownId = null;
     this.lastDownTime = 0;
     this.mergeUndoId = null;
+    this.clearHistoryTimer();
     this.selectedId = null;
     this.selectedIds = new Set();
     this.editingId = null;
@@ -575,6 +588,7 @@ export class MindFileView extends FileView {
     if (seq !== this.loadSeq) return;
     this.loadedOnce = true;
     this.renderCurrent();
+    void this.restoreUndoHistory();
     const savedZoom = this.readSavedZoom();
     const restoredMode = this.mode;
     window.setTimeout(() => {
@@ -796,6 +810,28 @@ export class MindFileView extends FileView {
       ev.stopPropagation();
       this.toggleGridBackground();
     });
+    this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
+    // 一键整理层级：全部折叠 / 展开到第 N 层 / 全部展开
+    const levelItems: {
+      iconName: Parameters<typeof icon>[0] | null;
+      label: string;
+      run: () => void;
+    }[] = [
+      { iconName: 'chevronDown', label: t('全部折叠', 'Collapse all'), run: () => this.publicCollapseAll() },
+      { iconName: null, label: t('展开到第 1 层', 'Expand to level 1'), run: () => this.publicExpandToDepth(1) },
+      { iconName: null, label: t('展开到第 2 层', 'Expand to level 2'), run: () => this.publicExpandToDepth(2) },
+      { iconName: null, label: t('展开到第 3 层', 'Expand to level 3'), run: () => this.publicExpandToDepth(3) },
+      { iconName: 'chevronUp', label: t('全部展开', 'Expand all'), run: () => this.publicExpandAll() },
+    ];
+    for (const it of levelItems) {
+      const b = mkMoreItem(it.iconName, it.label);
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.closeMoreMenu();
+        it.run();
+      });
+    }
     this.moreMenuEl.createDiv({ cls: 'om-more-sep' });
     const importMd = mkMoreItem('fileText', t('从 Markdown 大纲导入', 'Import Markdown outline'));
     importMd.addEventListener('click', (ev) => {
@@ -1923,6 +1959,56 @@ export class MindFileView extends FileView {
     const link = `${this.file?.path ?? ''}#${id}`;
     void navigator.clipboard.writeText(link);
     new Notice(t('已复制节点链接', 'Node link copied'));
+  }
+
+  /** 写文本到剪贴板：优先 navigator.clipboard，失败时退回隐藏 textarea + execCommand */
+  private async writeClipboard(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      /* 回退 */
+    }
+    try {
+      const ta = createEl('textarea');
+      ta.value = text;
+      ta.setCssStyles({ position: 'fixed', left: '-9999px', top: '0', opacity: '0' });
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** 复制节点分支为 Markdown（# 根 + 缩进列表，与整图导出同一套规则） */
+  private copyBranchMarkdown(id: string): void {
+    const md = exportBranchMarkdown(this.doc, id);
+    if (md === null) return;
+    void this.writeClipboard(md).then((ok) => {
+      if (ok) new Notice(t('已复制分支为 Markdown', 'Branch copied as Markdown'));
+      else new Notice(t('复制失败：剪贴板不可用', 'Copy failed: clipboard unavailable'));
+    });
+  }
+
+  /** 把节点分支下载为独立的 Markdown 文件（整图导出入口不变） */
+  private exportBranchFile(id: string): void {
+    const md = exportBranchMarkdown(this.doc, id);
+    if (md === null) return;
+    const node = findNode(this.doc.root, id);
+    const base = (this.file?.basename ?? 'mindmap').replace(/\.mind$/i, '');
+    const part = [...sanitizeFileName(node?.text ?? '')].slice(0, 40).join('').trim() || 'branch';
+    const name = `${base}-${part}.md`;
+    try {
+      downloadBlob(new Blob([md], { type: 'text/markdown' }), name);
+      new Notice(t(`已导出 ${name}`, `Exported ${name}`));
+    } catch (e) {
+      new Notice(t(`导出失败：${e instanceof Error ? e.message : String(e)}`, `Export failed: ${e instanceof Error ? e.message : String(e)}`));
+    }
   }
 
   /** 文件已加载就立即定位，否则记下来等加载完成后再定位 */
@@ -3578,6 +3664,18 @@ export class MindFileView extends FileView {
           .setIcon('link-2')
           .onClick(() => this.copyNodeLink(id)),
       );
+      menu.addItem((item) =>
+        item
+          .setTitle(t('复制分支为 Markdown', 'Copy branch as Markdown'))
+          .setIcon('copy')
+          .onClick(() => this.copyBranchMarkdown(id)),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle(t('导出分支为 Markdown 文件…', 'Export branch as Markdown file…'))
+          .setIcon('file-text')
+          .onClick(() => this.exportBranchFile(id)),
+      );
       menu.addSeparator();
       // 概要：多选同级节点覆盖选区；单选有 ≥2 个子节点时覆盖全部子节点
       const canSummary = this.summaryCandidate() !== null;
@@ -4063,6 +4161,15 @@ export class MindFileView extends FileView {
     this.pruneHiddenSelection();
   }
 
+  /** 一键整理层级：应用新的折叠状态，保持当前可见选中节点在屏幕上的位置不变 */
+  private applyCollapseLevel(next: MindDoc): void {
+    if (next === this.doc) return;
+    const vis = new Set(flattenVisible(next).map((f) => f.id));
+    this.pendingAnchorId = this.selectedId && vis.has(this.selectedId) ? this.selectedId : null;
+    this.commit(next);
+    this.pruneHiddenSelection();
+  }
+
   private moveSiblingAction(delta: -1 | 1): void {
     const id = this.selectedId;
     if (!id) return;
@@ -4096,6 +4203,7 @@ export class MindFileView extends FileView {
     this.doc = next;
     this.dirty = true;
     this.scheduleSave();
+    this.schedulePersistHistory();
     if (opts.render !== false) this.renderCurrent();
     if (next.root.text !== prevRootText) this.scheduleRootRename();
   }
@@ -4169,6 +4277,7 @@ export class MindFileView extends FileView {
       if (moved instanceof TFile) this.file = moved;
       this.moveSavedZoom(oldPath, candidate);
       this.moveSavedMode(oldPath, candidate);
+      this.moveUndoCache(oldPath, candidate);
     } catch (e) {
       new Notice(t(`重命名文件失败：${e instanceof Error ? e.message : String(e)}`, `Rename failed: ${e instanceof Error ? e.message : String(e)}`));
     }
@@ -4222,6 +4331,7 @@ export class MindFileView extends FileView {
     this.lastCommitToken = '';
     this.dirty = true;
     this.scheduleSave();
+    this.schedulePersistHistory();
     this.ensureSelectionValid();
     this.renderCurrent();
     if (this.doc.root.text !== prevRootText) this.scheduleRootRename();
@@ -4236,6 +4346,7 @@ export class MindFileView extends FileView {
     this.lastCommitToken = '';
     this.dirty = true;
     this.scheduleSave();
+    this.schedulePersistHistory();
     this.ensureSelectionValid();
     this.renderCurrent();
     if (this.doc.root.text !== prevRootText) this.scheduleRootRename();
@@ -4289,6 +4400,8 @@ export class MindFileView extends FileView {
       this.lastCommitToken = '';
       this.undoStack = [];
       this.redoStack = [];
+      this.clearHistoryTimer();
+      this.schedulePersistHistory();
       this.sizes.clear();
       this.ensureSelectionValid();
       this.renderCurrent();
@@ -4375,6 +4488,137 @@ export class MindFileView extends FileView {
 
   publicExport(kind: 'png' | 'svg'): void {
     void this.exportImage(kind);
+  }
+
+  /** 命令面板入口：一键整理层级 */
+  publicCollapseAll(): void {
+    this.applyCollapseLevel(collapseAll(this.doc));
+  }
+
+  publicExpandAll(): void {
+    this.applyCollapseLevel(expandAll(this.doc));
+  }
+
+  publicExpandToDepth(level: number): void {
+    this.applyCollapseLevel(expandToDepth(this.doc, level));
+  }
+
+  /** 命令面板入口：复制当前选中节点（无选中用根节点）的分支为 Markdown */
+  publicCopyBranch(): void {
+    const id = this.selectedId && findNode(this.doc.root, this.selectedId) ? this.selectedId : this.doc.root.id;
+    this.copyBranchMarkdown(id);
+  }
+
+  // -------------------------------------------------------------------------
+  // 撤销历史持久化（插件目录 undo-cache/，每个文件一个缓存，原子写入）
+  // -------------------------------------------------------------------------
+
+  private historyDir(): string {
+    const base = this.plugin.manifest.dir ?? `.obsidian/plugins/${this.plugin.manifest.id}`;
+    return `${base}/undo-cache`;
+  }
+
+  private historyCacheFile(path: string): string {
+    return `${this.historyDir()}/${undoCacheKey(path)}.json`;
+  }
+
+  private clearHistoryTimer(): void {
+    if (this.historyTimer !== null) {
+      window.clearTimeout(this.historyTimer);
+      this.historyTimer = null;
+    }
+  }
+
+  private schedulePersistHistory(): void {
+    if (!this.loadedOnce || this.loadError || !this.file) return;
+    this.clearHistoryTimer();
+    this.historyTimer = window.setTimeout(() => {
+      this.historyTimer = null;
+      void this.persistUndoHistoryNow();
+    }, 500);
+  }
+
+  /** 立即把当前 undo/redo 栈写入（或清理）缓存文件；按调用顺序串行 */
+  private persistUndoHistoryNow(): Promise<void> {
+    this.clearHistoryTimer();
+    const path = this.file?.path;
+    if (!path || !this.loadedOnce || this.loadError) return Promise.resolve();
+    const encoded = encodeUndoCache(path, this.doc, this.undoStack, this.redoStack);
+    this.historyChain = this.historyChain
+      .then(() => this.writeUndoCacheFile(path, encoded))
+      .catch(() => {
+        /* 缓存写失败不影响编辑与保存 */
+      });
+    return this.historyChain;
+  }
+
+  private async writeUndoCacheFile(path: string, encoded: string | null): Promise<void> {
+    const adapter = this.app.vault.adapter;
+    const dir = this.historyDir();
+    const file = this.historyCacheFile(path);
+    try {
+      if (encoded === null) {
+        if (await adapter.exists(file)) await adapter.remove(file);
+        return;
+      }
+      if (!(await adapter.exists(dir))) await adapter.mkdir(dir);
+      const tmp = `${file}.tmp`;
+      await adapter.write(tmp, encoded);
+      try {
+        await adapter.rename(tmp, file);
+      } catch {
+        await adapter.write(file, encoded);
+        if (await adapter.exists(tmp)) await adapter.remove(tmp);
+      }
+    } catch {
+      /* 忽略：只是撤销历史缓存，不能影响正文保存 */
+    }
+  }
+
+  /** 重开文件时尝试恢复上次的撤销 / 重做栈（文档文本与缓存记录一致才恢复） */
+  private async restoreUndoHistory(): Promise<void> {
+    const file = this.file;
+    if (!file || this.loadError || !this.loadedOnce) return;
+    const path = file.path;
+    const seq = this.loadSeq;
+    try {
+      const adapter = this.app.vault.adapter;
+      const cacheFile = this.historyCacheFile(path);
+      if (!(await adapter.exists(cacheFile))) return;
+      const text = await adapter.read(cacheFile);
+      if (seq !== this.loadSeq || this.loadError || !this.loadedOnce) return;
+      if (this.dirty || this.undoStack.length > 0 || this.redoStack.length > 0) return;
+      const decoded = decodeUndoCache(text, path, this.doc);
+      if (!decoded) return;
+      this.undoStack = decoded.undo;
+      this.redoStack = decoded.redo;
+      this.updateToolbar();
+    } catch {
+      /* 缓存损坏或不可读：当作没有历史 */
+    }
+  }
+
+  /** 根节点改名导致文件路径变化时，把撤销缓存迁移到新路径对应的文件 */
+  private moveUndoCache(oldPath: string, newPath: string): void {
+    if (oldPath === newPath) return;
+    const from = this.historyCacheFile(oldPath);
+    const to = this.historyCacheFile(newPath);
+    const dir = this.historyDir();
+    this.historyChain = this.historyChain
+      .then(async () => {
+        try {
+          const adapter = this.app.vault.adapter;
+          if (!(await adapter.exists(from))) return;
+          if (!(await adapter.exists(dir))) await adapter.mkdir(dir);
+          if (await adapter.exists(to)) await adapter.remove(to);
+          await adapter.rename(from, to);
+        } catch {
+          /* 忽略 */
+        }
+      })
+      .catch(() => {
+        /* 忽略 */
+      });
   }
 
   publicFit(): void {

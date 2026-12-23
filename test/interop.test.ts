@@ -14,6 +14,7 @@ import {
 import type { MindDoc } from '../src/model.ts';
 import {
   InteropError,
+  exportBranchMarkdown,
   exportFreeMind,
   exportMarkdown,
   exportMermaid,
@@ -308,4 +309,41 @@ test('概要与链接互操作：Markdown / OPML / FreeMind 往返保留', () =>
   // FreeMind：LINK 属性
   const fromMm = importFreeMind(exportFreeMind(withLink));
   assert.equal(fromMm.root.children[1].children[0].link, 'https://example.com/doc');
+});
+
+test('分支导出 Markdown：以选中节点为 # 根，保留删除线 / 链接 / 备注 / 概要，并可往返导入', () => {
+  let doc = sample();
+  const branch = doc.root.children[0]; // 设计 & 调研
+  doc = setLink(doc, branch.children[0].id, 'https://example.com/a');
+  doc = setNote(doc, branch.children[0].id, '访谈要点\n第二行');
+  doc = addSummary(doc, branch.id, branch.children[0].id, branch.children[1].id, '调研要点', 's-branch');
+
+  const md = exportBranchMarkdown(doc, branch.id)!;
+  const lines = md.trimEnd().split('\n');
+  assert.equal(lines[0], '# 设计 & 调研');
+  assert.ok(md.includes('- [设计 & 调研链接](https://example.com/a)') || md.includes('](https://example.com/a)'));
+  assert.ok(md.includes('  > 访谈要点'));
+  assert.ok(md.includes('  > 第二行'));
+  assert.ok(md.includes('- ⟦概要⟧ 调研要点'));
+  // 不包含兄弟分支及祖先内容
+  assert.ok(!md.includes('开发'));
+  assert.ok(!md.includes('项目计划'));
+
+  // 粘贴为文本再导入：结构、文字、链接、备注、概要都回来（根就是该分支节点）
+  const back = importMarkdown(md);
+  assert.equal(back.root.text, '设计 & 调研');
+  assert.deepEqual(
+    back.root.children.map((c) => c.text),
+    branch.children.map((c) => c.text),
+  );
+  assert.equal(back.root.children[0].link, 'https://example.com/a');
+  assert.equal(back.root.children[0].note, '访谈要点\n第二行');
+  assert.equal(back.root.summaries?.[0]?.text, '调研要点');
+  // 叶子 / 根节点分支导出同样合法；找不到节点返回 null
+  const leaf = branch.children[0];
+  assert.equal(exportBranchMarkdown(doc, leaf.id), `# ${leaf.text}\n`);
+  assert.equal(exportBranchMarkdown(doc, 'nope'), null);
+  // 折叠状态不影响分支导出
+  const folded = toggleCollapse(doc, branch.id);
+  assert.equal(exportBranchMarkdown(folded, branch.id), md);
 });
