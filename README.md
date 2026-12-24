@@ -1,163 +1,127 @@
-# Mind Outline · Mind Map
+# Mind Outline · 幕布式思维导图 / Mind Map & Outline
 
-[简体中文](README.zh.md) | **English**
+## 简体中文
 
-Mind Outline is an Obsidian plugin that turns each standalone `.mind` file into a Mubu-style mind map. Outline and canvas are two live views of the same tree: edits sync both ways, layout is computed automatically, and everything can be exported as PNG/SVG or exchanged with Markdown, OPML, FreeMind, and Mermaid.
+Mind Outline 把每个独立的 `.mind` 文件变成一张幕布式思维导图：**导图和大纲是同一份数据的两种视图**，双向实时同步，位置按层级自动排布（不存坐标）。支持键盘流编辑、节点备注、概要、链接、嵌入笔记，以及 Markdown / OPML / FreeMind / Mermaid / PNG / SVG 导入导出。适合读书笔记、写作大纲、项目拆解和知识整理。
 
-Each `.mind` file is one diagram. The outline and the mind map are **two views of one data source**, synced in both directions, with positions computed automatically (no coordinates stored). Light and dark themes blend with Obsidian's theme tokens; by default only the root and first-level children have a filled card, deeper levels are plain borderless text (minimal style). The plugin remembers each file's last view mode (outline or map) and zoom level.
+**关键词**：Obsidian 思维导图 · 幕布大纲 · 大纲视图 · 导图视图 · 脑图 · 知识整理 · 写作大纲 · Markdown / OPML / FreeMind / Mermaid 导入导出
 
-## What it is
+![Mind Outline 导图视图与结构样式面板](assets/mind-map.png)
 
-- **Single-file storage**: `reading-notes.mind` holds `{ format, version, root }` — the whole tree (with collapse state) lives inside; no sidecar files.
-- **Mubu model**: only parent/child hierarchy and sibling order are stored; the layout is computed rightward. There are no freely positioned coordinates, so it never gets messy.
-- **Dual views**: toggle between mind map and outline on the same data; edits on either side reflect immediately on the other.
-- **Automatic rightward tree layout**: root on the left, each node's children sit just right of it; siblings share a column, cousins under different parents are not forced into one global column (so a wide node doesn't push a whole level); collapsing hides the subtree and re-flows.
-- **Full keyboard flow**: `Tab` add child, `Enter` add sibling, `Shift+Tab` outdent, `Cmd/Ctrl+]` indent, arrow keys navigate, `Space` collapse, `F2` rename, `Delete` remove, `Cmd/Ctrl+Z` undo.
-- **Unified export menu**: one Export button in the toolbar with a menu for images (PNG/SVG, theme-aware, always exports the whole expanded tree) and portable formats (Markdown outline, OPML, FreeMind `.mm`, Mermaid mindmap). `.mind` stays the single source of truth.
-- **Import**: the top-right More menu (Markdown outline / OPML (Mubu / MindNode etc.) / FreeMind; creates a new `.mind` file); command palette entries remain; Settings at the bottom of the menu opens this plugin's settings page.
-- **Create**: the ribbon icon or the "新建思维导图" command creates `未命名.mind` immediately (no naming dialog); duplicates become `未命名 1`, `未命名 2`…, rename later with Obsidian's own file rename.
-- **Open**: click any `.mind` file in the file explorer, or use the command palette.
+*导图视图：自动向右排布，左侧面板可切换右向 / 左向 / 左右分布 / 组织架构，以及折线 / 曲线和主题样式。*
 
-## Project layout
+![Mind Outline 大纲视图与导入菜单](assets/outline.png)
+
+*大纲视图：与导图共用同一棵树；右上「更多」可导入 Markdown 大纲、OPML、FreeMind，或打开设置中心。*
+
+### 核心能力
+
+- **单文件 `.mind`**：一个 `.mind` 文件保存整棵树（`{ format, version, root }`，含折叠状态），不拆分笔记、不产生旁路文件。
+- **导图 ↔ 大纲双视图**：任一侧的增删改即时同步到另一侧；切换结构（右向 / 左向 / 左右分布 / 组织架构）、分支连线（折线 / 曲线）和主题样式后写入 `.mind`。
+- **自动布局与拖拽重排**：根在左、子节点紧跟父节点向右展开，折叠后自动重排；拖拽节点可按上 / 中 / 下区域插入到目标前、后或成为子节点。
+- **键盘流编辑**：`Tab` 加子节点、`Enter` 加兄弟、`Shift+Tab` 升级、`Cmd/Ctrl+]` 降级、方向键移动、`Space` 折叠、`F2` 改名、`Delete` 删除、`Cmd/Ctrl+Z` 撤销。
+- **高效整理**：粘贴多行缩进文本或 Markdown 列表直接生成子树；一键整理层级（全部折叠 / 展开到 1、2、3 级 / 全部展开）；整分支应用粗体、斜体、下划线、删除线、高亮与图标；查找、聚焦分支、多选批量操作。
+- **节点增强**：节点备注、节点链接（URL / 笔记路径 / `x.mind#nodeId`）、图标、完成划线、同级节点概要；节点宽度可拖动调整并支持参考线吸附。
+- **复制与嵌入**：复制 / 导出分支为 Markdown；在笔记中写 `![[map.mind]]` 嵌入只读缩略图，可用 `![[map.mind|480]]` / `![[map.mind|480x320]]` 控制尺寸，支持缩放、平移和自动刷新。
+- **导入导出**：导入 Markdown 大纲、OPML（幕布 / MindNode 等）和 FreeMind `.mm`；导出整棵树为 PNG、SVG、Markdown 大纲、OPML、FreeMind `.mm` 或 Mermaid mindmap。导入只读所选文件并新建 `.mind`，不改原文件。
+- **可靠的编辑状态**：防抖 + 原子写盘；按文件持久化撤销 / 重做历史（最多 20 步、512 KB）；每个文件记住上次的导图 / 大纲模式与缩放比例。
+- **双语界面**：默认跟随 Obsidian（简体中文 / 其他语言显示英文），也可在设置中固定为中文或 English。
+
+### 安装
+
+手动：将 `main.js`、`manifest.json`、`styles.css` 放入 `<你的库>/.obsidian/plugins/mind-outline/`，重启 Obsidian 并在「第三方插件」中启用 **Mind Outline**。
 
 ```text
-mind-outline/
-├── manifest.json         plugin manifest
-├── main.js               build output (esbuild bundle)
-├── styles.css            styles (follows Obsidian theme variables, light/dark)
-├── versions.json
-├── src/
-│   ├── model.ts          pure data model + tree layout (no Obsidian/DOM imports)
-│   ├── render.ts         node/edge rendering, text wrap/measure, SVG/PNG export
-│   ├── view.ts           MindFileView: FileView subclass, .mind registration, map/outline UI
-│   ├── modals.ts         file picker / path helpers
-│   ├── interop.ts        Markdown / OPML / FreeMind / Mermaid adapters (pure functions)
-│   ├── icons.ts          inline SVG icons (Lucide-style)
-│   └── main.ts           plugin entry: commands, settings, vault events
-├── test/
-│   ├── model.test.ts     model & layout unit tests (node --test)
-│   ├── render.test.ts    edge path unit tests
-│   └── interop.test.ts   round-trip and edge-case interop tests
-├── esbuild.config.mjs
-├── tsconfig.json
-└── docs/PRD.md           product spec & feature status (Chinese)
+<your-vault>/.obsidian/plugins/mind-outline/
+├── main.js
+├── manifest.json
+└── styles.css
 ```
 
-## Getting started
+也可以使用仓库内脚本：`bash scripts/install.sh "<vault path>" [--enable]`。
 
-```bash
-npm install
-npm test                 # unit tests
-npm run build            # tsc type-check + esbuild -> main.js
-npm run dev              # watch mode
+### 使用
+
+1. 点击左侧栏分支图标，或执行命令「新建思维导图」，直接创建 `未命名.mind`；也可以在任意文件夹新建 `.mind` 文件。
+2. 左上胶囊切换「导图 / 大纲」、打开结构面板；右上胶囊提供撤销、重做、导出、导入与设置。
+3. 双击节点或按 `F2` 编辑文字；右键节点打开完整菜单（加子节点 / 备注 / 图标 / 链接 / 概要 / 复制分支 / 导出分支）。
+4. 右上「更多」→ 导入 Markdown 大纲 / OPML / FreeMind；右上「导出」→ PNG / SVG / Markdown / OPML / FreeMind / Mermaid。
+5. 在普通笔记中写 `![[文件名.mind]]` 即可嵌入思维导图缩略图。
+
+### 平台与隐私
+
+- 支持 Obsidian 1.13.0 及以上（manifest 未限制桌面端）。
+- `.mind` 文件和设置都保存在本地库；无账号、无遥测、无上传、无远程同步；外部链接只在你主动点击时打开。
+- 撤销历史缓存在 `<vault>/.obsidian/plugins/mind-outline/undo-cache/`，不修改 `.mind` 文件。
+
+### 已知限制
+
+- 不支持自由拖拽坐标定位（幕布模型，导图位置由层级自动计算）。
+- 不支持跨文件引用、公式、协作评论或多张导图合并。
+- 撤销历史每个文件最多 20 步 / 512 KB；关闭期间文件被外部修改时会安全丢弃旧历史。
+
+反馈与问题：<https://github.com/rockdork/mind-outline/issues> · 产品规格见 [docs/PRD.md](docs/PRD.md) · [MIT License](LICENSE)
+
+---
+
+## English
+
+Mind Outline turns each standalone `.mind` file into a Mubu-style mind map. **The mind map and the outline are two live views of the same tree**, synced both ways, with positions computed automatically from hierarchy (no stored coordinates). It supports keyboard-first editing, node notes, summaries, links, note embeds, and import/export with Markdown, OPML, FreeMind, Mermaid, PNG, and SVG — built for reading notes, writing outlines, project breakdowns, and knowledge organization.
+
+**Keywords:** Obsidian mind map · Mubu-style outline · outline view · mind map view · tree editor · knowledge notes · writing outline · Markdown / OPML / FreeMind / Mermaid import/export
+
+![Mind Outline map view with structure and style panel](assets/mind-map.png)
+
+*Map view: automatic rightward layout, with structure (right / left / mind map / org chart), branch style, and theme panel on the left.*
+
+![Mind Outline outline view with import menu](assets/outline.png)
+
+*Outline view: the same tree as the map; the top-right More menu imports Markdown outlines, OPML, and FreeMind, or opens settings.*
+
+### Highlights
+
+- **Single `.mind` file**: one `.mind` stores the whole tree (`{ format, version, root }`, including collapse state) — no split notes or sidecar files.
+- **Map ↔ outline views**: edits on either side update the other immediately; structure (right / left / split mind map / org chart), branch style (elbow / curve), and theme presets are saved into the `.mind`.
+- **Automatic layout with drag reordering**: the root sits on the left and children flow to the right; collapsing re-flows the tree. Drop on a node's top / middle / bottom zone to insert before, after, or as a child.
+- **Keyboard-first editing**: `Tab` adds a child, `Enter` adds a sibling, `Shift+Tab` outdents, `Cmd/Ctrl+]` indents, arrow keys navigate, `Space` collapses, `F2` renames, `Delete` removes, `Cmd/Ctrl+Z` undoes.
+- **Fast organization**: paste multi-line indented text or Markdown lists to build a subtree; tidy levels (collapse all / expand to levels 1, 2, 3 / expand all); apply bold, italic, underline, strikethrough, highlights, and icons to a whole branch; find, focus a branch, and multi-select.
+- **Node extras**: node notes, node links (URL / note path / `x.mind#nodeId`), icons, done strikethrough, sibling summaries, and drag-to-resize node widths with alignment guides.
+- **Copy and embed**: copy / export a branch as Markdown; embed a read-only thumbnail in a note with `![[map.mind]]`, or set its viewport with `![[map.mind|480]]` / `![[map.mind|480x320]]`; supports zoom, pan, and auto-refresh.
+- **Import and export**: import Markdown outlines, OPML (Mubu / MindNode etc.), and FreeMind `.mm`; export the whole tree as PNG, SVG, Markdown outline, OPML, FreeMind `.mm`, or Mermaid mindmap. Import reads only the chosen file and creates a new `.mind`.
+- **Reliable editing state**: debounced atomic writes; per-file undo / redo history (up to 20 steps, 512 KB); each file remembers its last map / outline mode and zoom level.
+- **Bilingual UI**: follows Obsidian by default (Simplified Chinese / English elsewhere), or force 简体中文 / English in settings.
+
+### Installation
+
+Manual: copy `main.js`, `manifest.json`, and `styles.css` into `<your-vault>/.obsidian/plugins/mind-outline/`, restart Obsidian, and enable **Mind Outline** under Community plugins.
+
+```text
+<your-vault>/.obsidian/plugins/mind-outline/
+├── main.js
+├── manifest.json
+└── styles.css
 ```
 
-Install into a vault: copy `main.js`, `manifest.json`, `styles.css` into `<vault>/.obsidian/plugins/mind-outline/`, then enable **Mind Outline** in Settings → Community plugins. Or run `bash scripts/install.sh "<vault path>" [--enable]`.
+Or run the repository script: `bash scripts/install.sh "<vault path>" [--enable]`.
 
-## Data format (.mind)
+### Usage
 
-```json
-{
-  "format": "obsidian-mind",
-  "version": 1,
-  "root": {
-    "id": "n_…",
-    "text": "Center topic",
-    "collapsed": false,
-    "children": [
-      { "id": "n_…", "text": "Branch 1", "collapsed": false, "children": [] }
-    ]
-  }
-}
-```
+1. Click the branch icon in the ribbon, or run **New mind map**, to create `未命名.mind`; you can also create a `.mind` file in any folder.
+2. Use the top-left capsule to switch Map / Outline and open the structure panel; the top-right capsule has undo, redo, export, import, and settings.
+3. Double-click a node or press `F2` to edit text; right-click a node for the full menu (add child / note / icon / link / summary / copy branch / export branch).
+4. Top-right More → import Markdown outline / OPML / FreeMind; top-right Export → PNG / SVG / Markdown / OPML / FreeMind / Mermaid.
+5. Write `![[name.mind]]` inside any note to embed a read-only mind map thumbnail.
 
-- Node fields: `id` (generated), `text`, `icon` (optional leading SVG icon id), `bold` / `italic` / `underline` (optional text styles), `highlight` (optional: `yellow|green|blue|purple|pink`), `width` (optional map node width, 96–720px; auto-sized when omitted), `collapsed`, `done` (strikethrough), `children` (ordered array).
-- Document fields: optional `layout` (`right` / `left` / `mindmap` / `org`, default `right`) and `edgeStyle` (`elbow` / `curve`, default `elbow`).
-- Order is sibling order; positions are never stored.
-- The parser repairs missing/duplicate ids and invalid `children`; an empty file is treated as a blank doc (written only after first edit).
+### Platform and privacy
 
-## Import / Export
+- Obsidian 1.13.0 or later (manifest does not restrict to desktop).
+- `.mind` files and settings stay in your local vault; no accounts, telemetry, uploads, or remote sync. External links open only when you click them.
+- Undo history cache lives in `<vault>/.obsidian/plugins/mind-outline/undo-cache/` and never modifies `.mind` files.
 
-Command palette → search "Mind Outline":
+### Known limitations
 
-| Format | Direction | Notes |
-|---|---|---|
-| Markdown outline | both | Export as `# root` + indented list; done nodes become `- [x]`. Import supports heading+list, nested headings, plain lists, frontmatter and task checkboxes |
-| OPML | both | Works with Mubu, MindNode, XMind etc.; maps the text tree only (collapse/strikethrough not carried) |
-| FreeMind `.mm` | both | XML `<map><node TEXT>`; text tree only |
-| Mermaid `mindmap` | export only | `.mmd` renderable on GitHub/GitLab; bracket characters are replaced with full-width variants |
+- No free-form positioning or manual drag placement (Mubu model: positions are derived from hierarchy).
+- No cross-file references, formulas, collaboration comments, or multi-map merging.
+- Undo history keeps at most 20 steps / 512 KB per file; old history is safely discarded if the file changed externally while closed.
 
-- **Import**: from the More menu or command palette, pick a vault file of the matching type → a `.mind` with the same name is created next to it (duplicates get `-1`); the original file is untouched.
-- **Export**: from the Export button in the top-right capsule or the command palette, exports the currently open `.mind` to your Downloads folder; the whole tree is always included (collapse is view state only).
-- `.mind` remains the single source of truth; import is a one-time conversion, no live sync.
-
-## Interaction cheat sheet
-
-| Action | How |
-|---|---|
-| Select node | Click |
-| Multi-select | Shift/Cmd/Ctrl + click to toggle; drag on empty canvas to marquee (Shift appends); Esc clears |
-| Batch actions | Delete removes selected; Space collapses/expands selected; Cmd/Ctrl+] / [ indents/outdents selected |
-| Edit text | Double-click, or F2 on selection, or just start typing; the inline box matches the node width and grows with what you type (wraps at 420px, or 40vw on narrow windows, never clipped); Enter confirms, Esc cancels; **renaming the root renames the `.mind` file too** |
-| Resize node width | Map nodes are content-sized by default and wrap only after 420px (or 40vw on narrow windows, min 280px); hover or select a node and drag the small corner grip at its bottom-right to override the width (96–720px) with live reflow; within ±6px of another node's width it snaps to align and shows a vertical guide line; double-click the grip to reset to auto; stored in the node's optional `width` field, survives undo/redo and reopening, stays consistent across map/outline, and applies to export and embeds |
-| Add child | Tab, the dock ＋, or the **round + on the right of the selected node** |
-| Paste as children | With a node selected (not editing), `Cmd/Ctrl+V` parses indentation / tabs / Markdown list markers (`-` `*` `+` `1.`) into a subtree under the selected node (deeper indent = child level, markers stripped, `- [x]` becomes strikethrough, blank lines skipped); without indentation each line stays a flat direct child; while editing it's native paste |
-| Add sibling | Enter |
-| Outdent / Indent | Map: Shift+Tab outdents, Cmd/Ctrl+] indents. Outline: Tab indents under previous sibling, Shift+Tab outdents |
-| Navigate tree | Arrow keys |
-| Move sibling up/down | Alt+↑ / Alt+↓ |
-| Collapse / expand | Space, or the button at the branch junction (shows − or hidden count); the − appears only when hovering the right connector, never together with + |
-| Strikethrough | F3, or right-click → 划线/取消划线 (works on multi-select) |
-| Find nodes | Cmd/Ctrl+F opens the find bar at the top of the canvas: hits stay bright, everything else dims; Enter / Shift+Enter jump between hits (collapsed ancestors expand), Esc closes; works in map and outline |
-| Focus branch | F4, right-click → 聚焦此分支, or the command palette: only the selected subtree stays bright (ancestors half, rest dimmed) and the branch is fitted to the window; Shift+↑↓ switches to a sibling branch; selecting a node outside refocuses, selecting the root or deselecting exits |
-| Apply style to whole branch | Toggle the branch button at the end of the text-style popover: bold / italic / underline / strike / highlight / clear / icon then apply to the selected nodes plus all their descendants (disabled when the selection has no children) |
-| Node note | Click the note marker on a node, right-click → 添加备注, or the note button on an outline row to open a popover; typing saves immediately and consecutive typing undoes as one step; Esc / Ctrl+Enter / click outside closes; find also searches note text; Markdown export writes the note as an indented quote under the node, OPML uses `_note` |
-| Embed in notes | `![[map.mind]]` in a note renders a read-only thumbnail (fully expanded, theme colors). Size the viewport with `![[map.mind\|480]]` / `![[map.mind\|480x320]]`; zoom with the toolbar buttons or `Ctrl(⌘)+wheel`, drag to pan, use fit-to-window; auto-refreshes when the map changes while keeping zoom/pan; click to open the map in both reading view and Live Preview |
-| Summary | Select several sibling nodes (or one node with 2+ children) and right-click → 添加概要: a bracket with a label appears beside the covered subtrees; click the label to edit, right-click to remove; the outline shows it as a muted line after the subtree; kept in Markdown / OPML round-trips |
-| Node link | Right-click → 添加链接… to set a URL, a note path, or `x.mind#nodeId`; the small link icon on the node jumps there (node links open the map and reveal the node); 复制节点链接 copies `path#nodeId`, and `obsidian://mind-outline?file=x.mind&node=nodeId` reveals a node directly |
-| Node dock | Compact pill at bottom-center when a node is selected/focused: A text style (B/I/U/clear + 5 highlight colors; dot when formatted), edit text, ✓ strike, ＋ add child, list＋ add sibling, tag icon, note, … more (grouped: collapse/expand, indent/outdent, add/edit/clear link, copy node link, copy branch as Markdown, delete); click outside or Esc closes the style popover; multi-select supports batch format/delete while edit/note/link are single-node only |
-| Node icon | Cmd/Ctrl+E, toolbar tag icon, or right-click → 设置图标…; grouped color SVG icons (priority/tag/progress/flag/star/month) with search, batch, remove; stored as `icon` field, not emoji text |
-| Context menu | Right-click a map node or outline row: rename / add child / add sibling / move up one / move down one / set icon / strikethrough / collapse or expand / indent / outdent / copy branch as Markdown / export branch as Markdown / delete; blank right-click keeps Obsidian’s default menu |
-| Copy / export branch | Right-click a node → 复制分支为 Markdown (or command palette: Copy selected branch as Markdown): the node becomes `# root` plus an indented list using the same rules as full export (strikethrough / links / notes / summaries); paste into a note as structured text or import it back into `.mind`; 导出分支为 Markdown 文件… downloads a `.md` file |
-| Tidy levels | Left vertical pill Tidy levels icon menu or command palette: collapse all, expand to level 1 / 2 / 3, expand all; works in both map and outline, root always stays visible |
-| Delete | Delete / Backspace (root cannot be deleted) |
-| Drag to restructure | Drop on a target using vertical zones: top edge → insert before target (top insertion line), bottom edge → insert after target (bottom insertion line), middle → become its child (highlight); leaf targets get 40% before/after bands; dropping in blank space within 28px below/above a node (left/right in the org-chart layout) also snaps to insert after/before it; the root only accepts children; dropping far in blank space or inside the dragged subtree cancels; no-op drops create no extra undo step |
-| View mode memory | Each `.mind` remembers whether you left it in map or outline and reopens in that mode |
-| Pan / zoom | Wheel or two-finger scroll pans; middle-drag pans; Ctrl/Cmd + wheel (or pinch) zooms; **zoom pill at bottom-right** (− / % / + / fit); zoom level is remembered per file |
-| Undo / redo | Toolbar buttons or Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl/Cmd+Y; creating a node and typing right away merges into one undo step; undo/redo history is persisted per file in the plugin cache directory, so reopening the file or restarting Obsidian keeps the last several steps (discarded if the file was changed externally while closed) |
-| Outline view | Pick Map / Outline directly from the two icon buttons in the top-left capsule (active view highlighted, no cycling, hover tooltip shows the name); Tab/Shift+Tab indent/outdent, Enter adds sibling (root falls back to child), arrow keys move between rows; collapsed rows show a haloed dot (click to expand); the caret triangle left of the dot shows only on row hover/focus; clickable bullet opens the node menu; indent guide lines align with ancestor dots; right-click shares the map menu; F2 selects the row text, Ctrl/⌘+A selects all visible outline text across rows, F3 strikes, Ctrl/⌘+E sets icon, Alt+↑↓ moves sibling |
-| Fit view | Bottom-right "fit" button or command |
-| Structure, branch lines & style | Structure icon in the top-left floating capsule opens a panel to the right: layouts Right / Left / Mind map (split) / Org chart (down), branch styles Elbow / Curve, and four plain style presets (Paper / Ink / Sage / Slate; default follows the Obsidian theme) with very light shadows and gradient root; saved in the `.mind` and mirrored by export and embeds |
-| Top-left capsule | Floats at the top-left of the canvas: two view icon buttons (Map / Outline, always visible, active one highlighted, hover tooltip shows the name) and structure/branch |
-| Top-right capsule | Floats at the top-right: undo, redo, export (own menu: PNG / SVG / Markdown outline / OPML / FreeMind / Mermaid), more (show/hide grid background; import — Markdown outline / OPML (Mubu / MindNode etc.) / FreeMind, creating a new `.mind` file; Settings opens this plugin's settings page); focus stays on F4 / right-click / command palette instead of a button; click outside or Esc to close |
-| Settings | See [Settings](#settings) |
-
-## Settings
-
-| Setting | Description |
-|---|---|
-| Interface language | `Auto` (follows Obsidian), `简体中文`, `English`; applies immediately |
-| Default folder for new files | Pick an existing vault folder (including Vault root); existing files are not moved |
-| Apply default template to empty files | Show the "Center topic" root node when opening an empty `.mind` file |
-| Show grid background | Dot grid on the canvas; synced with the top-right menu |
-| GitHub repository | Opens the source repository |
-| Feedback | Opens GitHub Issues |
-
-## Data & privacy
-
-- `.mind` files and settings stay in your local vault. The plugin has no telemetry, accounts, uploads, or remote sync.
-- External links open only when you click **GitHub repository** or **Feedback**; they use `noopener,noreferrer`.
-- Import reads only the file you choose; export writes the files you choose or your Downloads folder through Obsidian/the system.
-- Undo history cache lives in the vault config directory under `plugins/mind-outline/undo-cache/`; it holds at most 20 snapshots per file (≤512KB), never touches `.mind`, is removed when history is empty, and is not involved in sync.
-
-## Known limitations
-
-- Undo history keeps at most 20 steps per stack and 512KB per file on disk; if the file changed while closed the old history is safely discarded, and history never crosses files.
-- No free-form positioning / manual drag placement (by design, Mubu model).
-- No cross-file references, formulas, collaboration, comments, or multi-map merging.
-- PNG export uses 2× density; very large maps may use significant memory.
-- External-modify detection relies on Obsidian's `modify` event; if local edits are pending, local wins and is saved first.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+Feedback: <https://github.com/rockdork/mind-outline/issues> · Product spec: [docs/PRD.md](docs/PRD.md) · [MIT License](LICENSE)
