@@ -18,6 +18,11 @@ export const LINE_HEIGHT = 1.45;
 export const PAD_X = 15;
 export const ROOT_PAD_X = 17;
 export const DEEP_PAD_X = 9;
+/** 形式主题的水平文字占位（含 1px 边框）；与 styles.css 中的对应内边距保持一致 */
+export const CARD_PAD_X = 13;
+export const CARD_ROOT_PAD_X = 14;
+export const UNDERLINE_PAD_X = 8;
+export const UNDERLINE_ROOT_PAD_X = 9;
 export const PAD_Y = 8;
 /** 自动宽度下节点文字折行前的最大宽度（宽窗口 420px；窄窗口按 40vw 收缩，见 autoTextMaxWidth） */
 export const TEXT_MAX_WIDTH = 420;
@@ -540,6 +545,8 @@ export interface ExportTheme {
   text: string;
   rootFill: string;
   rootText: string;
+  /** 强调色（下划线主题的一级节点下划线使用） */
+  accent?: string;
   /** 与画布实际渲染一致的正文字体、字号、根节点字号与行高（缺省回退到默认值） */
   fontFamily?: string;
   fontSize?: number;
@@ -591,7 +598,7 @@ export function measureExpandedLayout(doc: MindDoc): {
   // 全部重新测量（大纲模式下文字可能改过而导图 DOM 未重绘，缓存宽度会过期）。
   // 测量层挂在 body 上并给足宽度，嵌入容器尚未入 DOM / 宽度为 0 时也能量到单行宽
   const layer = createDiv();
-  layer.className = 'om-root om-measure-layer';
+  layer.className = `om-root om-measure-layer om-theme-${expanded.theme ?? 'simple'}${expanded.palette ? ` om-palette-${expanded.palette}` : ''}`;
   document.body.appendChild(layer);
   try {
     for (const { node: n, depth } of all) {
@@ -707,6 +714,7 @@ export function summaryBracketPath(g: SummaryGeometry): string {
 }
 
 export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: ExportTheme, pad = 24): string {
+  const form = doc.theme ?? 'simple';
   const nodeFont = theme.fontSize ?? NODE_FONT_SIZE;
   const rootFont = theme.rootFontSize ?? ROOT_FONT_SIZE;
   const lineHeight = theme.lineHeight ?? LINE_HEIGHT;
@@ -768,17 +776,49 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const node = nodeById.get(box.id);
     const text = node ? node.text : '';
     const isRoot = box.id === rootId;
-    const textColor = isRoot ? theme.rootText : theme.text;
+    const textColor = isRoot && form !== 'underline' ? theme.rootText : theme.text;
     const fontSize = isRoot ? rootFont : nodeFont;
     const depth = box.depth;
     const isLevel1 = depth === 1;
-    // 仅根节点与一级子节点带底色卡片；更深层级保持极简纯文本
-    if (isRoot || isLevel1) {
+    // 节点形态随主题：素简 = 根/一级带底，卡片 = 全部描边卡片，下划线 = 全无框 + 一级下划线
+    if (form === 'card') {
+      if (isRoot) {
+        parts.push(
+          `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="8" fill="${theme.rootFill}"/>`,
+        );
+      } else {
+        parts.push(
+          `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="8" fill="${theme.nodeFill}" stroke="${theme.nodeStroke}" stroke-width="1"/>`,
+        );
+      }
+    } else if (form === 'underline') {
+      // 下划线主题给每个节点画底部横线：根节点主题色加粗 / 一级主题色 / 二级以下低对比细线
+      const accent = theme.accent ?? theme.rootFill;
+      const lineColor = isRoot || isLevel1 ? accent : theme.text;
+      const lineWidth = isRoot || isLevel1 ? 2 : 1;
+      const lineOpacity = isRoot ? 1 : isLevel1 ? 0.6 : 0.24;
+      parts.push(
+        `<line x1="${box.x}" y1="${box.y + box.height - 1}" x2="${box.x + box.width}" y2="${box.y + box.height - 1}" stroke="${lineColor}" stroke-width="${lineWidth}" opacity="${lineOpacity}"/>`,
+      );
+    } else if (isRoot || isLevel1) {
       parts.push(
         `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${isRoot ? ROOT_RADIUS : NODE_RADIUS}" fill="${isRoot ? theme.rootFill : theme.nodeFill}"/>`,
       );
     }
-    const padX = isRoot ? ROOT_PAD_X : isLevel1 ? PAD_X : DEEP_PAD_X;
+    const padX =
+      form === 'card'
+        ? isRoot
+          ? CARD_ROOT_PAD_X
+          : CARD_PAD_X
+        : form === 'underline'
+          ? isRoot
+            ? UNDERLINE_ROOT_PAD_X
+            : UNDERLINE_PAD_X
+          : isRoot
+            ? ROOT_PAD_X
+            : isLevel1
+              ? PAD_X
+              : DEEP_PAD_X;
     const iconInner = node?.icon ? nodeIconSvgContent(node.icon) : null;
     const iconReserve = iconInner ? NODE_ICON_SIZE + NODE_ICON_GAP : 0;
     const noteReserve = node?.note ? NOTE_SIZE + NOTE_GAP : 0;
@@ -795,7 +835,17 @@ export function buildExportSvg(layout: LayoutResult, doc: MindDoc, theme: Export
     const isItalic = node?.italic === true;
     const isUnderline = node?.underline === true;
     const isDone = node?.done === true;
-    const weight = isBold ? 700 : isRoot ? 600 : isLevel1 ? 500 : 400;
+    const weight = isBold
+      ? 700
+      : isRoot
+        ? form === 'underline'
+          ? 700
+          : 600
+        : isLevel1
+          ? form === 'underline' || form === 'card'
+            ? 600
+            : 500
+          : 400;
     const font = `${isItalic ? 'italic ' : ''}${weight} ${fontSize}px ${family}`;
     // 留 1px 容差：CJK 字宽与可用宽度相等时，取整误差会把整行误判成需要换行
     const lines = wrapTextLines(text, textWidth + 1, font);

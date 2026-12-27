@@ -54,7 +54,10 @@ import {
   layoutMindMap,
   layoutTree,
   setDocLayout,
+  setDocPalette,
   setDocTheme,
+  PALETTE_KINDS,
+  THEME_DEFAULT_EDGE,
   parseIndentedOutline,
   pasteIndentedOutline,
   snapNodeWidth,
@@ -774,20 +777,48 @@ test('节点链接：设置 / 清除 / 解析 x.mind#id', () => {
   assert.deepEqual(parseNodeLink('a/b.mind#n_abc'), { file: 'a/b.mind', node: 'n_abc' });
 });
 
-test('样式模板：theme 解析 / 序列化往返 / 切换与清除，非法值忽略', () => {
+test('形式主题：theme 解析 / 序列化往返 / 切换与清除，非法与旧版配色值回退默认', () => {
   const { doc } = seed();
   assert.equal(doc.theme, undefined);
-  const paper = setDocTheme(doc, 'paper');
-  assert.equal(paper.theme, 'paper');
-  assert.equal(setDocTheme(paper, 'paper'), paper);
+  const card = setDocTheme(doc, 'card');
+  assert.equal(card.theme, 'card');
+  assert.equal(setDocTheme(card, 'card'), card);
   assert.equal(doc.theme, undefined, '原文档不被修改');
-  const round = parseMind(serializeMind(paper)).doc;
-  assert.equal(round.theme, 'paper');
+  const round = parseMind(serializeMind(card)).doc;
+  assert.equal(round.theme, 'card');
   const back = setDocTheme(round, null);
   assert.equal('theme' in back, false);
   assert.equal('theme' in JSON.parse(serializeMind(back)), false);
   const bad = parseMind(JSON.stringify({ root: { text: '根', children: [] }, theme: 'neon' })).doc;
   assert.equal(bad.theme, undefined);
+  for (const legacy of ['paper', 'ink', 'sage', 'slate']) {
+    const old = parseMind(JSON.stringify({ root: { text: '根', children: [] }, theme: legacy })).doc;
+    assert.equal(old.theme, undefined, `旧配色 ${legacy} 回退素简`);
+  }
+  assert.deepEqual(THEME_DEFAULT_EDGE, { simple: 'elbow', card: 'curve', underline: 'curve' });
+});
+
+test('配色：palette 与形式主题独立，解析 / 序列化往返 / 切换与清除，非法值忽略', () => {
+  const { doc } = seed();
+  assert.equal(doc.palette, undefined);
+  const paper = setDocPalette(doc, 'paper');
+  assert.equal(paper.palette, 'paper');
+  assert.equal(setDocPalette(paper, 'paper'), paper);
+  assert.equal(doc.palette, undefined, '原文档不被修改');
+  const round = parseMind(serializeMind(paper)).doc;
+  assert.equal(round.palette, 'paper');
+  assert.equal(round.theme, undefined, '配色不影响形式主题');
+  const themed = setDocTheme(paper, 'card');
+  assert.equal(themed.palette, 'paper');
+  assert.equal(themed.theme, 'card');
+  const back = setDocPalette(round, null);
+  assert.equal('palette' in back, false);
+  assert.equal('palette' in JSON.parse(serializeMind(back)), false);
+  for (const bad of ['auto', 'moss', 'crimson', 'neon', 'paperx', 3, null]) {
+    const parsed = parseMind(JSON.stringify({ root: { text: '根', children: [] }, palette: bad })).doc;
+    assert.equal(parsed.palette, undefined, `非法配色 ${String(bad)} 忽略`);
+  }
+  assert.deepEqual([...PALETTE_KINDS], ['paper', 'mist']);
 });
 
 test('节点宽度：设置 / 清除 / 夹取范围 / 序列化往返，非法值忽略', () => {

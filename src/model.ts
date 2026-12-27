@@ -67,10 +67,20 @@ export const EDGE_STYLES = ['elbow', 'curve'] as const;
 export type EdgeStyle = (typeof EDGE_STYLES)[number];
 const LAYOUT_SET = new Set<string>(LAYOUT_KINDS);
 const EDGE_STYLE_SET = new Set<string>(EDGE_STYLES);
-/** 整图样式模板（素朴配色）；缺省 = 跟随 Obsidian 主题 */
-export const THEME_KINDS = ['paper', 'ink', 'sage', 'slate'] as const;
+/** 整图形式主题（只改节点形态与默认连线，不维护独立配色）；缺省 = simple 素简 */
+export const THEME_KINDS = ['simple', 'card', 'underline'] as const;
 export type ThemeKind = (typeof THEME_KINDS)[number];
 const THEME_SET = new Set<string>(THEME_KINDS);
+/** 每套形式主题默认搭配的分支线；用户仍可单独手动切换 */
+export const THEME_DEFAULT_EDGE: Record<ThemeKind, EdgeStyle> = {
+  simple: 'elbow',
+  card: 'curve',
+  underline: 'curve',
+};
+/** 整图配色（独立于形式主题；缺省 = auto 跟随 Obsidian 主题强调色） */
+export const PALETTE_KINDS = ['paper', 'mist'] as const;
+export type PaletteKind = (typeof PALETTE_KINDS)[number];
+const PALETTE_SET = new Set<string>(PALETTE_KINDS);
 
 export interface MindDoc {
   format: typeof MIND_FORMAT;
@@ -80,8 +90,10 @@ export interface MindDoc {
   layout?: LayoutKind;
   /** 分支线风格（可选，默认 elbow 折线） */
   edgeStyle?: EdgeStyle;
-  /** 样式模板（可选，缺省跟随主题） */
+  /** 形式主题（可选，缺省为 simple 素简） */
   theme?: ThemeKind;
+  /** 配色（可选，缺省为跟随 Obsidian 主题强调色 auto） */
+  palette?: PaletteKind;
 }
 
 export class MindParseError extends Error {}
@@ -314,6 +326,10 @@ export function parseMind(text: string): ParseResult {
   if (typeof obj.theme === 'string' && THEME_SET.has(obj.theme)) {
     doc.theme = obj.theme as ThemeKind;
   }
+  if (typeof obj.palette === 'string' && PALETTE_SET.has(obj.palette)) {
+    doc.palette = obj.palette as PaletteKind;
+  }
+  // 旧版 paper / ink / sage / slate 配色模板已移除：读取到旧值时按默认素简处理
   return { doc, blank: false };
 }
 
@@ -326,15 +342,25 @@ export function serializeMind(doc: MindDoc): string {
   if (doc.layout) out.layout = doc.layout;
   if (doc.edgeStyle) out.edgeStyle = doc.edgeStyle;
   if (doc.theme) out.theme = doc.theme;
+  if (doc.palette) out.palette = doc.palette;
   return JSON.stringify(out, null, 2);
 }
 
-/** 设置整图样式模板；传 null 回到「跟随主题」 */
+/** 设置整图形式主题；传 null 回到默认素简 */
 export function setDocTheme(doc: MindDoc, theme: ThemeKind | null): MindDoc {
   if (doc.theme === (theme ?? undefined)) return doc;
   const next = cloneDoc(doc);
   if (theme) next.theme = theme;
   else delete next.theme;
+  return next;
+}
+
+/** 设置整图配色；传 null 回到默认跟随 Obsidian 主题 */
+export function setDocPalette(doc: MindDoc, palette: PaletteKind | null): MindDoc {
+  if (doc.palette === (palette ?? undefined)) return doc;
+  const next = cloneDoc(doc);
+  if (palette) next.palette = palette;
+  else delete next.palette;
   return next;
 }
 

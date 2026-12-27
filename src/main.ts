@@ -711,7 +711,7 @@ export default class MindPlugin extends Plugin {
           ? { k: view.k, nx: view.cx / contentW, ny: view.cy / contentH }
           : null;
 
-      host.className = 'om-root om-embed' + (doc.theme ? ` om-theme-${doc.theme}` : '');
+      host.className = `om-root om-embed om-theme-${doc.theme ?? 'simple'}${doc.palette ? ` om-palette-${doc.palette}` : ''}`;
       const { layout, doc: expanded, fontFamily } = measureExpandedLayout(doc);
       const cs = getComputedStyle(host);
       const v = (name: string, fallback: string): string => cs.getPropertyValue(name).trim() || fallback;
@@ -724,6 +724,7 @@ export default class MindPlugin extends Plugin {
         text: v('--om-export-text', '#222222'),
         rootFill: v('--om-export-root-bg', '#5b6cf5'),
         rootText: v('--om-export-root-text', '#ffffff'),
+        accent: v('--om-accent', '#5b6cf5'),
         fontFamily,
         fontSize: baseSize * 0.9,
         rootFontSize: baseSize * 0.95,

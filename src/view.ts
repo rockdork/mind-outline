@@ -9,6 +9,7 @@ import type {
   MindDoc,
   MindNode,
   NodeSize,
+  PaletteKind,
   TextStyleKey,
   ThemeKind,
 } from './model';
@@ -46,8 +47,11 @@ import {
   serializeMind,
   setCollapsed,
   setDocLayout,
+  setDocPalette,
   setDocTheme,
   snapNodeWidth,
+  PALETTE_KINDS,
+  THEME_DEFAULT_EDGE,
   THEME_KINDS,
   setDone,
   setHighlight,
@@ -90,7 +94,7 @@ import {
   SUMMARY_LABEL_GAP,
   rasterizeSvgToPng,
 } from './render';
-import { createStructurePreviewSvg } from './structurePreview';
+import { createStructurePreviewSvg, createThemePreviewSvg } from './structurePreview';
 import type { Rect } from './render';
 import type { SummaryGeometry } from './render';
 import { MIND_ICON_ID, icon } from './icons';
@@ -115,17 +119,22 @@ const LAYOUT_OPTIONS: { kind: LayoutKind; getLabel: () => string }[] = [
   { kind: 'org', getLabel: () => t('组织结构图（向下）', 'Org chart (down)') },
 ];
 
-const THEME_OPTIONS: { kind: ThemeKind | null; label: string; getLabel: () => string }[] = [
-  { kind: null, label: 'theme', getLabel: () => t('跟随主题', 'Theme') },
-  { kind: 'paper', label: 'paper', getLabel: () => t('素笺', 'Paper') },
-  { kind: 'ink', label: 'ink', getLabel: () => t('墨', 'Ink') },
-  { kind: 'sage', label: 'sage', getLabel: () => t('青', 'Sage') },
-  { kind: 'slate', label: 'slate', getLabel: () => t('黛', 'Slate') },
+const THEME_OPTIONS: { kind: ThemeKind; label: string; getLabel: () => string }[] = [
+  { kind: 'simple', label: 'simple', getLabel: () => t('素简', 'Simple') },
+  { kind: 'card', label: 'card', getLabel: () => t('卡片', 'Card') },
+  { kind: 'underline', label: 'underline', getLabel: () => t('下划线', 'Underline') },
 ];
 
 const EDGE_OPTIONS: { style: EdgeStyle; getLabel: () => string }[] = [
   { style: 'elbow', getLabel: () => t('折线', 'Elbow') },
   { style: 'curve', getLabel: () => t('曲线', 'Curve') },
+];
+
+type PaletteChoice = 'auto' | PaletteKind;
+const PALETTE_OPTIONS: { kind: PaletteChoice; getLabel: () => string }[] = [
+  { kind: 'auto', getLabel: () => t('跟随主题', 'Auto') },
+  { kind: 'paper', getLabel: () => t('纸墨', 'Paper') },
+  { kind: 'mist', getLabel: () => t('雾蓝', 'Mist') },
 ];
 
 const HIGHLIGHT_LABELS: Record<HighlightColor, () => string> = {
@@ -242,7 +251,8 @@ export class MindFileView extends FileView {
   private structurePanelEl!: HTMLElement;
   private structureOptionBtns = {} as Record<LayoutKind, HTMLButtonElement>;
   private edgeOptionBtns = {} as Record<EdgeStyle, HTMLButtonElement>;
-  private themeOptionBtns = new Map<ThemeKind | null, HTMLButtonElement>();
+  private themeOptionBtns = new Map<ThemeKind, HTMLButtonElement>();
+  private paletteOptionBtns = new Map<PaletteChoice, HTMLButtonElement>();
   private bodyEl!: HTMLElement;
   private mapAreaEl!: HTMLElement;
   private worldEl!: HTMLElement;
@@ -976,7 +986,7 @@ export class MindFileView extends FileView {
       });
       this.edgeOptionBtns[opt.style] = b;
     }
-    const themeSec = mkSection(t('样式', 'Style'));
+    const themeSec = mkSection(t('主题', 'Theme'));
     const themeGrid = themeSec.createDiv({ cls: 'om-structure-options om-theme-options' });
     for (const opt of THEME_OPTIONS) {
       const b = themeGrid.createEl('button', {
@@ -989,7 +999,7 @@ export class MindFileView extends FileView {
           'data-theme': opt.label,
         },
       });
-      b.createSpan({ cls: 'om-theme-chip' });
+      b.appendChild(createThemePreviewSvg(opt.kind));
       b.createSpan({ cls: 'om-structure-label', text: opt.getLabel() });
       b.addEventListener('click', (ev) => {
         ev.preventDefault();
@@ -997,6 +1007,28 @@ export class MindFileView extends FileView {
         this.applyTheme(opt.kind);
       });
       this.themeOptionBtns.set(opt.kind, b);
+    }
+    const paletteSec = mkSection(t('配色', 'Palette'));
+    const paletteGrid = paletteSec.createDiv({ cls: 'om-palette-options' });
+    for (const opt of PALETTE_OPTIONS) {
+      const b = paletteGrid.createEl('button', {
+        cls: 'om-palette-option',
+        attr: {
+          type: 'button',
+          title: opt.getLabel(),
+          'aria-label': opt.getLabel(),
+          'aria-pressed': 'false',
+          'data-palette': opt.kind,
+        },
+      });
+      b.createSpan({ cls: 'om-palette-swatch' });
+      b.createSpan({ cls: 'om-structure-label', text: opt.getLabel() });
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.applyPalette(opt.kind);
+      });
+      this.paletteOptionBtns.set(opt.kind, b);
     }
 
     // 节点操作浮窗：紧凑胶囊（A 样式 / 完成 / 加子节点 / 加同级 / 图标 / 更多）
@@ -1393,20 +1425,37 @@ export class MindFileView extends FileView {
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     for (const [kind, btn] of this.themeOptionBtns) {
-      const active = kind === (this.doc.theme ?? null);
+      const active = kind === (this.doc.theme ?? 'simple');
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    for (const [kind, btn] of this.paletteOptionBtns) {
+      const active = kind === (this.doc.palette ?? 'auto');
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
   }
 
-  /** 把当前文档的样式模板写到容器 class 上；CSS 变量随之切换 */
+  /** 把当前文档的形式主题与配色写到容器 class 上；缺省按素简 + 跟随主题处理 */
   private applyThemeClass(): void {
     for (const k of THEME_KINDS) this.contentEl.removeClass(`om-theme-${k}`);
-    if (this.doc.theme) this.contentEl.addClass(`om-theme-${this.doc.theme}`);
+    this.contentEl.addClass(`om-theme-${this.doc.theme ?? 'simple'}`);
+    for (const k of PALETTE_KINDS) this.contentEl.removeClass(`om-palette-${k}`);
+    if (this.doc.palette) this.contentEl.addClass(`om-palette-${this.doc.palette}`);
   }
 
-  private applyTheme(kind: ThemeKind | null): void {
-    const next = setDocTheme(this.doc, kind);
+  private applyTheme(kind: ThemeKind): void {
+    if ((this.doc.theme ?? 'simple') === kind) return;
+    let next = setDocTheme(this.doc, kind);
+    next = setDocLayout(next, { edgeStyle: THEME_DEFAULT_EDGE[kind] });
+    this.commit(next, { render: false });
+    this.applyThemeClass();
+    this.renderCurrent();
+    this.updateStructurePanel();
+  }
+
+  private applyPalette(kind: PaletteChoice): void {
+    const next = setDocPalette(this.doc, kind === 'auto' ? null : kind);
     if (next !== this.doc) this.commit(next, { render: false });
     this.applyThemeClass();
     this.renderCurrent();
@@ -4745,6 +4794,7 @@ export class MindFileView extends FileView {
       text: v('--om-export-text', '#222222'),
       rootFill: v('--om-export-root-bg', '#5b6cf5'),
       rootText: v('--om-export-root-text', '#ffffff'),
+      accent: v('--om-accent', '#5b6cf5'),
       fontFamily,
       fontSize: baseSize * 0.9,
       rootFontSize: baseSize * 0.95,

@@ -7,10 +7,12 @@ import {
   autoTextMaxWidth,
   autoTextMaxWidthCss,
   buildEdgePaths,
+  buildExportSvg,
   edgePath,
   editorBoxWidth,
   wrapTextLines,
 } from '../src/render.ts';
+import { addChild, createDoc, layoutTree } from '../src/model.ts';
 import type { Rect } from '../src/render.ts';
 
 const rect = (x: number, y: number, w = 100, h = 30): Rect => ({ x, y, width: w, height: h });
@@ -152,4 +154,55 @@ test('超宽折行：最大宽度内保持单行，超过后按宽度分行', ()
   assert.equal(wrapTextLines(short, 280, font).length, 1);
   const medium = short.repeat(5); // 80 字，约 672px：420px 上限折 2 行，280px 上限折 3 行
   assert.ok(wrapTextLines(medium, 280, font).length > wrapTextLines(medium, 420, font).length);
+});
+
+test('导出同步形式主题：素简只画根/一级底，卡片全部描边，下划线无框且各层带下划线', () => {
+  let doc = createDoc('根');
+  doc = addChild(doc, doc.root.id, '一级').doc;
+  doc = addChild(doc, doc.root.children[0].id, '二级').doc;
+  const layout = layoutTree(doc, () => ({ width: 80, height: 30 }));
+  const theme = {
+    background: '#ffffff',
+    edge: '#999999',
+    nodeFill: '#f0f0f0',
+    nodeStroke: '#d0d0d0',
+    text: '#111111',
+    rootFill: '#3366ff',
+    rootText: '#ffffff',
+    accent: '#123456',
+  };
+
+  const simple = buildExportSvg(layout, { ...doc, theme: 'simple' }, theme, 0);
+  assert.match(simple, /rx="11" fill="#3366ff"/, '素简根节点实心');
+  assert.match(simple, /rx="10" fill="#f0f0f0"/, '素简一级浅底');
+  assert.equal((simple.match(/rx="10"/g) ?? []).length, 1, '素简深层不画卡片');
+
+  assert.equal((simple.match(/font-weight="500"/g) ?? []).length, 1, '素简一级字重 500');
+
+  const card = buildExportSvg(layout, { ...doc, theme: 'card' }, theme, 0);
+  assert.equal((card.match(/stroke="#d0d0d0"/g) ?? []).length, 2, '卡片主题所有非根节点都描边');
+  assert.match(card, /rx="8" fill="#3366ff"/, '卡片主题根节点为实心卡片');
+  assert.equal((card.match(/font-weight="600"/g) ?? []).length, 2, '卡片根与一级字重 600');
+  assert.equal((card.match(/font-weight="400"/g) ?? []).length, 1, '卡片深层字重 400');
+
+  const underline = buildExportSvg(layout, { ...doc, theme: 'underline' }, theme, 0);
+  assert.ok(!/<rect[^>]*rx=/.test(underline), '下划线主题不画任何节点框');
+  assert.equal((underline.match(/font-weight="700"/g) ?? []).length, 1, '下划线根字重 700');
+  assert.equal((underline.match(/font-weight="600"/g) ?? []).length, 1, '下划线一级字重 600');
+  assert.equal((underline.match(/font-weight="400"/g) ?? []).length, 1, '下划线深层字重 400');
+  const underlines = underline.match(/<line [^>]*\/>/g) ?? [];
+  assert.equal(underlines.length, 3, '下划线主题每个节点都画底线');
+  assert.ok(
+    underlines.some((l) => l.includes('stroke="#123456"') && l.includes('stroke-width="2"') && l.includes('opacity="1"')),
+    '根节点为主题色加粗下划线',
+  );
+  assert.ok(
+    underlines.some((l) => l.includes('stroke="#123456"') && l.includes('stroke-width="2"') && l.includes('opacity="0.6"')),
+    '一级节点为主题色下划线',
+  );
+  assert.ok(
+    underlines.some((l) => l.includes('stroke="#111111"') && l.includes('stroke-width="1"') && l.includes('opacity="0.24"')),
+    '二级节点为低对比细下划线',
+  );
+  assert.equal((underline.match(/<text /g) ?? []).length, 3, '节点文字仍全部导出');
 });
